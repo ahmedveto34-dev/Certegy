@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, Download, FileDown, FilePlus2, Loader2 } from 'lucide-react';
+import { Check, Download, FileDown, FilePlus2, Loader2, Lock } from 'lucide-react';
 import { BatchModePanel } from './components/BatchModePanel';
 import { CalibrationDrawer } from './components/CalibrationDrawer';
 import { CertificateCanvas } from './components/CertificateCanvas';
+import { PasscodeGate } from './components/PasscodeGate';
 import { SingleModePanel } from './components/SingleModePanel';
 import { TemplateManager } from './components/TemplateManager';
 import {
@@ -110,6 +111,11 @@ function persistTemplateSafely(
 }
 
 export default function App() {
+  // Server-verified in-memory passcode session (never persisted to localStorage)
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [passcodeConfigured, setPasscodeConfigured] = useState<boolean>(true);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+
   const [mode, setMode] = useState<EntryMode>('single');
 
   // Template state
@@ -160,6 +166,55 @@ export default function App() {
     total: number;
     label: string;
   } | null>(null);
+
+  // Check server-side passcode configuration on mount
+  useEffect(() => {
+    let cancelled = false;
+    const checkAuthStatus = async () => {
+      try {
+        const res = await fetch('/api/auth/status', { cache: 'no-store' });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            configured?: boolean;
+            authenticated?: boolean;
+          };
+          if (!cancelled) {
+            setPasscodeConfigured(Boolean(data.configured));
+          }
+        }
+      } catch {
+        // Keep gate locked if server status cannot be reached
+      } finally {
+        if (!cancelled) setAuthChecking(false);
+      }
+    };
+    checkAuthStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleAuthenticated = useCallback((token: string) => {
+    setPasscodeConfigured(true);
+    setAuthToken(token);
+  }, []);
+
+  const handleLockStudio = useCallback(async () => {
+    const tokenToRevoke = authToken;
+    setAuthToken(null);
+    setCertificateGenerated(false);
+    setShowGuides(false);
+    if (tokenToRevoke) {
+      try {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenToRevoke}` },
+        });
+      } catch {
+        // Ignore network errors on logout; token is already cleared from memory
+      }
+    }
+  }, [authToken]);
 
   // Hydrate persisted template from localStorage (or fall back to built-in EgCPR HD template)
   useEffect(() => {
@@ -442,6 +497,26 @@ export default function App() {
     }
   };
 
+  if (authChecking) {
+    return (
+      <div className="drafting-mat flex min-h-screen items-center justify-center bg-[#0D1117] text-slate-300">
+        <div className="flex items-center gap-2.5 text-[13px] font-medium">
+          <Loader2 className="h-4 w-4 animate-spin text-[#D4AF6A]" />
+          <span className="font-arabic">جاري التحميل...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authToken) {
+    return (
+      <PasscodeGate
+        configured={passcodeConfigured}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-[#0D1117] text-slate-100 lg:h-screen lg:overflow-hidden">
       {/* Top Header: Luxury Obsidian Atelier Bar */}
@@ -499,6 +574,17 @@ export default function App() {
               <FileDown className="h-3.5 w-3.5" />
             )}
             <span>Download PDF</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleLockStudio}
+            title="قفل الاستوديو والعودة لصفحة الرقم السري"
+            aria-label="قفل الاستوديو"
+            className="flex items-center gap-1.5 rounded-lg border border-[#2A3548] bg-[#161E2B] px-3 py-2 text-[12px] font-semibold text-slate-300 transition-colors hover:border-rose-500/60 hover:bg-[#221A22] hover:text-rose-200 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Lock className="h-3.5 w-3.5" />
+            <span className="font-arabic">قفل</span>
           </button>
         </div>
       </header>
