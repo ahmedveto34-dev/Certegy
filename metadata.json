@@ -1,0 +1,8 @@
+{
+  "name": "Remix CertCraft — EgCPR Certificate Studio",
+  "description": "High-precision bilingual Arabic \u0026 English certificate generator with live canvas calibration, batch Excel/CSV ZIP export, and print-ready A4 PDF output.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
