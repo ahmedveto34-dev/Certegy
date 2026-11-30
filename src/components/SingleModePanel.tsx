@@ -8,9 +8,9 @@ import {
   ChevronRight,
   Download,
   FileDown,
+  FilePlus2,
   Loader2,
   Plus,
-  RotateCcw,
 } from 'lucide-react';
 import { CertificateRecord, FieldKey } from '../types/certificate';
 
@@ -18,6 +18,7 @@ interface SingleModePanelProps {
   record: CertificateRecord;
   includeSerial: boolean;
   isGenerated: boolean;
+  focusTrigger?: number;
   onChangeRecord: (patch: Partial<CertificateRecord>) => void;
   onToggleSerial: (enabled: boolean) => void;
   onIncrementSerial: () => void;
@@ -62,6 +63,7 @@ export const SingleModePanel: React.FC<SingleModePanelProps> = ({
   record,
   includeSerial,
   isGenerated,
+  focusTrigger = 0,
   onChangeRecord,
   onToggleSerial,
   onIncrementSerial,
@@ -79,6 +81,14 @@ export const SingleModePanel: React.FC<SingleModePanelProps> = ({
   const [viewDate, setViewDate] = useState<Date>(() => parseReadableDate(record.date));
   const calendarWrapperRef = useRef<HTMLDivElement>(null);
   const englishInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (focusTrigger > 0) {
+      setValidationError(null);
+      setCalendarOpen(false);
+      englishInputRef.current?.focus();
+    }
+  }, [focusTrigger]);
 
   useEffect(() => {
     if (!calendarOpen) return;
@@ -441,22 +451,9 @@ export const SingleModePanel: React.FC<SingleModePanelProps> = ({
         {/* Ready-to-Export Actions */}
         {isGenerated && (
           <div className="space-y-2.5 rounded-lg border border-[#D4AF6A]/35 bg-[#17202E] p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-arabic text-[12px] font-semibold text-[#F3DFAF]">
-                الشهادة جاهزة للتحميل والطباعة
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  onResetForNew();
-                  setTimeout(() => englishInputRef.current?.focus(), 0);
-                }}
-                className="flex items-center gap-1 rounded-md border border-[#2D394E] bg-[#1F293B] px-2 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:border-[#D4AF6A]/60 hover:text-white whitespace-nowrap cursor-pointer"
-              >
-                <RotateCcw className="h-3 w-3 text-[#D4AF6A]" />
-                <span className="font-arabic">شهادة جديدة</span>
-              </button>
-            </div>
+            <span className="font-arabic block text-center text-[12px] font-semibold text-[#F3DFAF]">
+              الشهادة جاهزة للتحميل والطباعة
+            </span>
 
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -493,6 +490,25 @@ export const SingleModePanel: React.FC<SingleModePanelProps> = ({
             </div>
           </div>
         )}
+
+        {/* Always-accessible button to exit previous certificate mode and start a new one */}
+        <button
+          type="button"
+          disabled={!isGenerated && !record.englishName.trim() && !record.arabicName.trim()}
+          onClick={() => {
+            setValidationError(null);
+            setCalendarOpen(false);
+            onResetForNew();
+          }}
+          className={`flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2 text-[12px] font-semibold transition-colors disabled:opacity-40 cursor-pointer ${
+            isGenerated
+              ? 'border-[#D4AF6A] bg-[#1E2738] text-[#F3DFAF] hover:bg-[#263248]'
+              : 'border-[#2D394E] bg-[#18202E] text-slate-200 hover:border-[#D4AF6A]/70 hover:bg-[#202B3D] hover:text-[#F3DFAF]'
+          }`}
+        >
+          <FilePlus2 className="h-3.5 w-3.5 shrink-0 text-[#D4AF6A]" />
+          <span className="font-arabic">عمل شهادة جديدة</span>
+        </button>
       </div>
     </form>
   );

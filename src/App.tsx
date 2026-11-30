@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, Download, FileDown, Loader2 } from 'lucide-react';
+import { Check, Download, FileDown, FilePlus2, Loader2 } from 'lucide-react';
 import { BatchModePanel } from './components/BatchModePanel';
 import { CalibrationDrawer } from './components/CalibrationDrawer';
 import { CertificateCanvas } from './components/CertificateCanvas';
@@ -150,6 +150,7 @@ export default function App() {
   // Export & certificate creation states
   const [certificateGenerated, setCertificateGenerated] = useState<boolean>(false);
   const [highlightCanvas, setHighlightCanvas] = useState<boolean>(false);
+  const [newCertFocusTick, setNewCertFocusTick] = useState<number>(0);
   const canvasStageRef = React.useRef<HTMLElement | null>(null);
   const [exportingType, setExportingType] = useState<'png' | 'pdf' | 'zip' | null>(null);
   const [recentExport, setRecentExport] = useState<'png' | 'pdf' | null>(null);
@@ -318,7 +319,11 @@ export default function App() {
   }, []);
 
   const handleResetForNew = useCallback(() => {
+    setMode('single');
     setCertificateGenerated(false);
+    setHighlightCanvas(false);
+    setShowGuides(false);
+    setRecentExport(null);
     if (includeSerial) {
       setSerialCounter((prev) => {
         const next = prev + 1;
@@ -337,6 +342,13 @@ export default function App() {
         arabicName: '',
       }));
     }
+    setNewCertFocusTick((t) => t + 1);
+    setExportNotice('جاهز لإدخال شهادة جديدة');
+    setTimeout(() => {
+      setExportNotice((prev) =>
+        prev === 'جاهز لإدخال شهادة جديدة' ? null : prev
+      );
+    }, 2800);
   }, [includeSerial]);
 
   const handleUploadBatchFile = useCallback(
@@ -449,6 +461,16 @@ export default function App() {
         <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
+            onClick={handleResetForNew}
+            title="الخروج من الشهادة السابقة وبدء شهادة جديدة"
+            className="flex items-center gap-1.5 rounded-lg border border-[#2D394E] bg-[#161E2B] px-3 py-2 text-[12px] font-semibold text-slate-100 transition-colors hover:border-[#D4AF6A] hover:bg-[#1F2A3C] hover:text-[#F3DFAF] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FilePlus2 className="h-3.5 w-3.5 text-[#D4AF6A]" />
+            <span className="font-arabic">عمل شهادة جديدة</span>
+          </button>
+
+          <button
+            type="button"
             disabled={!templateImg || exportingType !== null}
             onClick={handleDownloadPng}
             className="flex items-center gap-1.5 rounded-lg border border-[#D4AF6A]/55 bg-[#192130] px-3.5 py-2 text-[12px] font-semibold text-[#F3DFAF] transition-colors hover:border-[#D4AF6A] hover:bg-[#222D40] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
@@ -535,6 +557,7 @@ export default function App() {
                 }}
                 onGenerateCertificate={handleGenerateCertificate}
                 onResetForNew={handleResetForNew}
+                focusTrigger={newCertFocusTick}
                 onFocusField={(field) => setActiveField(field)}
                 onDownloadPng={handleDownloadPng}
                 onDownloadPdf={handleDownloadPdf}
