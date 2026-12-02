@@ -83,7 +83,7 @@ export const DEFAULT_TEMPLATE_URL =
 
 export const AHA_BLS_TEMPLATE_URL = '/assets/aha-bls-template-hd.jpg';
 
-export const SADAT_TEMPLATE_URL = '/assets/sadat-template-hd.jpg?v=2';
+export const SADAT_TEMPLATE_URL = '/assets/sadat-template-hd.jpg?v=6';
 
 export const BUILT_IN_PRESETS: Record<TemplatePresetId, BuiltInTemplatePreset> = {
   egcpr: {
