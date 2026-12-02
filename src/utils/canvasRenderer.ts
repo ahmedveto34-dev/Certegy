@@ -53,6 +53,10 @@ export function ensureCanvasFontsReady(): Promise<void> {
         document.fonts.load('800 64px "Cairo"'),
         document.fonts.load('700 64px "Cairo"'),
         document.fonts.load('600 40px "Cairo"'),
+        document.fonts.load('400 64px "Noto Naskh Arabic"'),
+        document.fonts.load('700 64px "Noto Naskh Arabic"'),
+        document.fonts.load('400 64px "Amiri"'),
+        document.fonts.load('700 64px "Amiri"'),
         document.fonts.load('700 64px "Inter"'),
         document.fonts.load('600 40px "Inter"'),
         document.fonts.load('500 64px "Inter"'),
@@ -452,22 +456,24 @@ export function renderCertificateToCanvas(
     );
   } else if (options.presetId === 'sadat') {
     const sadatArabicFont = '"Cairo", sans-serif';
+    const sadatDateFont =
+      '"Noto Naskh Arabic", "Amiri", "Simplified Arabic", "Traditional Arabic", serif';
     const sadatNumberFont = '"JetBrains Mono", "Inter", monospace';
     drawField('arabicName', record.arabicName, sadatArabicFont, true);
     // Keep LTR direction on YYYY/M/D Arabic-Indic dates so year stays left and day stays right
     drawField(
       'periodFrom',
       toArabicIndicDigits(record.periodFrom),
-      sadatArabicFont,
+      sadatDateFont,
       false
     );
     drawField(
       'periodTo',
       toArabicIndicDigits(record.periodTo),
-      sadatArabicFont,
+      sadatDateFont,
       false
     );
-    drawField('date', toArabicIndicDigits(record.date), sadatArabicFont, false);
+    drawField('date', toArabicIndicDigits(record.date), sadatDateFont, false);
     drawField(
       'certNumber',
       toAsciiDigits(record.certNumber),

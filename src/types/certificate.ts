@@ -83,7 +83,7 @@ export const DEFAULT_TEMPLATE_URL =
 
 export const AHA_BLS_TEMPLATE_URL = '/assets/aha-bls-template-hd.jpg';
 
-export const SADAT_TEMPLATE_URL = '/assets/sadat-template-hd.jpg?v=6';
+export const SADAT_TEMPLATE_URL = '/assets/sadat-template-hd.jpg?v=7';
 
 export const BUILT_IN_PRESETS: Record<TemplatePresetId, BuiltInTemplatePreset> = {
   egcpr: {
@@ -135,19 +135,19 @@ export const PRESET_FIELDS: Record<TemplatePresetId, FieldKey[]> = {
 const SADAT_BASE_FIELDS = {
   periodFrom: {
     x: 67.3,
-    y: 63.6,
-    fontSize: 1.9,
+    y: 63.5,
+    fontSize: 2.15,
     color: '#1C1E21',
     align: 'center' as TextAlignOption,
-    fontWeight: 700,
+    fontWeight: 400,
   },
   periodTo: {
     x: 54.6,
-    y: 63.6,
-    fontSize: 1.9,
+    y: 63.5,
+    fontSize: 2.15,
     color: '#1C1E21',
     align: 'center' as TextAlignOption,
-    fontWeight: 700,
+    fontWeight: 400,
   },
   certNumber: {
     x: 19.1,
@@ -335,24 +335,24 @@ export const SADAT_CALIBRATION: CalibrationSettings = {
   },
   periodFrom: {
     x: 67.3,
-    y: 63.6,
-    fontSize: 1.9,
+    y: 63.5,
+    fontSize: 2.15,
     color: '#1C1E21',
     align: 'center',
-    fontWeight: 700,
+    fontWeight: 400,
   },
   periodTo: {
     x: 54.6,
-    y: 63.6,
-    fontSize: 1.9,
+    y: 63.5,
+    fontSize: 2.15,
     color: '#1C1E21',
     align: 'center',
-    fontWeight: 700,
+    fontWeight: 400,
   },
   date: {
     x: 82.9,
-    y: 83.5,
-    fontSize: 1.55,
+    y: 83.4,
+    fontSize: 1.7,
     color: '#1C1E21',
     align: 'right',
     fontWeight: 700,
@@ -425,7 +425,7 @@ export const STORAGE_KEYS = {
   TEMPLATE_NAME: 'certcraft_template_name_v2',
   CALIBRATION: 'certcraft_calibration_v5',
   CALIBRATION_AHA: 'certcraft_calibration_aha_v1',
-  CALIBRATION_SADAT: 'certcraft_calibration_sadat_v2',
+  CALIBRATION_SADAT: 'certcraft_calibration_sadat_v3',
   ENHANCEMENT: 'certcraft_enhancement_v1',
   SERIAL_ENABLED: 'certcraft_serial_enabled_v1',
   SERIAL_COUNTER: 'certcraft_serial_counter_v1',
