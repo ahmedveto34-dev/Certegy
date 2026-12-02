@@ -1,25 +1,45 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, Download, FileDown, FilePlus2, Loader2, Lock } from 'lucide-react';
+import {
+  Check,
+  Download,
+  FileDown,
+  FilePlus2,
+  Loader2,
+  Lock,
+} from 'lucide-react';
 import { BatchModePanel } from './components/BatchModePanel';
 import { CalibrationDrawer } from './components/CalibrationDrawer';
 import { CertificateCanvas } from './components/CertificateCanvas';
+import { CertificateVerifyView } from './components/CertificateVerifyView';
 import { PasscodeGate } from './components/PasscodeGate';
 import { SingleModePanel } from './components/SingleModePanel';
 import { TemplateManager } from './components/TemplateManager';
 import {
+  BUILT_IN_PRESETS,
   CalibrationSettings,
   CertificateRecord,
-  DEFAULT_CALIBRATION,
   DEFAULT_ENHANCEMENT,
-  DEFAULT_TEMPLATE_URL,
   FieldCalibration,
   FieldKey,
   ImageEnhancement,
+  PRESET_DEFAULT_CALIBRATION,
   STANDARD_PRESET_CALIBRATION,
   STORAGE_KEYS,
   TemplateConfig,
+  TemplatePresetId,
 } from './types/certificate';
-import { formatSerialNumber, loadImageElement } from './utils/canvasRenderer';
+import {
+  computeAhaExpirationDate,
+  formatAhaDate,
+  formatEgCprDate,
+  formatSadatCertNumber,
+  formatSadatDate,
+  formatSerialNumber,
+  generateEcardCode,
+  generateInstructorId,
+  loadImageElement,
+  parseFlexibleDate,
+} from './utils/canvasRenderer';
 import {
   downloadSampleExcelTemplate,
   exportBatchZip,
@@ -30,19 +50,44 @@ import {
 
 type EntryMode = 'single' | 'batch';
 
-function loadSavedCalibration(): CalibrationSettings {
+function loadSavedPresetId(): TemplatePresetId {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.CALIBRATION);
-    if (!raw) return DEFAULT_CALIBRATION;
+    const raw = localStorage.getItem(STORAGE_KEYS.ACTIVE_PRESET);
+    if (raw === 'aha-bls' || raw === 'sadat') return raw;
+    return 'egcpr';
+  } catch {
+    return 'egcpr';
+  }
+}
+
+function loadSavedCalibration(presetId: TemplatePresetId): CalibrationSettings {
+  const defaults = PRESET_DEFAULT_CALIBRATION[presetId];
+  const key =
+    presetId === 'aha-bls'
+      ? STORAGE_KEYS.CALIBRATION_AHA
+      : presetId === 'sadat'
+        ? STORAGE_KEYS.CALIBRATION_SADAT
+        : STORAGE_KEYS.CALIBRATION;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<CalibrationSettings>;
     return {
-      englishName: { ...DEFAULT_CALIBRATION.englishName, ...parsed.englishName },
-      arabicName: { ...DEFAULT_CALIBRATION.arabicName, ...parsed.arabicName },
-      date: { ...DEFAULT_CALIBRATION.date, ...parsed.date },
-      serial: { ...DEFAULT_CALIBRATION.serial, ...parsed.serial },
+      englishName: { ...defaults.englishName, ...parsed.englishName },
+      arabicName: { ...defaults.arabicName, ...parsed.arabicName },
+      date: { ...defaults.date, ...parsed.date },
+      serial: { ...defaults.serial, ...parsed.serial },
+      expirationDate: { ...defaults.expirationDate, ...parsed.expirationDate },
+      instructorName: { ...defaults.instructorName, ...parsed.instructorName },
+      instructorId: { ...defaults.instructorId, ...parsed.instructorId },
+      ecardCode: { ...defaults.ecardCode, ...parsed.ecardCode },
+      qrCode: { ...defaults.qrCode, ...parsed.qrCode },
+      periodFrom: { ...defaults.periodFrom, ...parsed.periodFrom },
+      periodTo: { ...defaults.periodTo, ...parsed.periodTo },
+      certNumber: { ...defaults.certNumber, ...parsed.certNumber },
     };
   } catch {
-    return DEFAULT_CALIBRATION;
+    return defaults;
   }
 }
 
@@ -53,6 +98,16 @@ function loadSavedSerialCounter(): number {
     return Number.isFinite(n) && n > 0 ? n : 1;
   } catch {
     return 1;
+  }
+}
+
+function loadSavedSadatCertCounter(): number {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SADAT_CERT_COUNTER);
+    const n = raw ? parseInt(raw, 10) : 19844;
+    return Number.isFinite(n) && n > 0 ? n : 19844;
+  } catch {
+    return 19844;
   }
 }
 
@@ -111,46 +166,93 @@ function persistTemplateSafely(
 }
 
 export default function App() {
+  // Public QR verification route (/verify?...) opens the verified certificate directly without passcode
+  const isPublicVerifyRoute =
+    typeof window !== 'undefined' &&
+    window.location.pathname.replace(/\/+$/, '') === '/verify';
+
   // Server-verified in-memory passcode session (never persisted to localStorage)
-  const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [authChecking, setAuthChecking] = useState<boolean>(() => !isPublicVerifyRoute);
   const [passcodeConfigured, setPasscodeConfigured] = useState<boolean>(true);
   const [authToken, setAuthToken] = useState<string | null>(null);
+  const [previewQrMode, setPreviewQrMode] = useState<boolean>(false);
 
   const [mode, setMode] = useState<EntryMode>('single');
+  const [activePreset, setActivePreset] = useState<TemplatePresetId>(loadSavedPresetId);
 
   // Template state
-  const [template, setTemplate] = useState<TemplateConfig>({
-    src: DEFAULT_TEMPLATE_URL,
-    name: 'EgCPR Official BLS Certificate',
-    isDefault: true,
-    width: 1200,
-    height: 896,
+  const [template, setTemplate] = useState<TemplateConfig>(() => {
+    const preset = BUILT_IN_PRESETS[loadSavedPresetId()];
+    return {
+      presetId: preset.id,
+      src: preset.src,
+      name: preset.fullName,
+      isDefault: true,
+      width: preset.width,
+      height: preset.height,
+    };
   });
   const [templateImg, setTemplateImg] = useState<HTMLImageElement | null>(null);
   const [templateError, setTemplateError] = useState<string | null>(null);
   const [templateDrawerOpen, setTemplateDrawerOpen] = useState<boolean>(false);
 
-  // Single certificate data
+  // Single certificate data (holds EgCPR, AHA BLS & Sadat Academy fields seamlessly)
   const [serialCounter, setSerialCounter] = useState<number>(loadSavedSerialCounter);
+  const [sadatCertCounter, setSadatCertCounter] = useState<number>(
+    loadSavedSadatCertCounter
+  );
   const [includeSerial, setIncludeSerial] = useState<boolean>(loadSavedSerialEnabled);
-  const [singleRecord, setSingleRecord] = useState<CertificateRecord>(() => ({
-    id: 'single-active',
-    englishName: 'Mohamed Farghaly Amin',
-    arabicName: 'محمد فرغلي أمين',
-    date: '4 October 2026',
-    serial: formatSerialNumber(loadSavedSerialCounter()),
-  }));
+  const [singleRecord, setSingleRecord] = useState<CertificateRecord>(() => {
+    const initialPreset = loadSavedPresetId();
+    const today = new Date();
+    const initialDate =
+      initialPreset === 'aha-bls'
+        ? formatAhaDate(today)
+        : initialPreset === 'sadat'
+          ? formatSadatDate(today)
+          : '4 October 2026';
+    return {
+      id: 'single-active',
+      englishName:
+        initialPreset === 'aha-bls'
+          ? 'AHMED WAHEED SHAABAN'
+          : 'Mohamed Farghaly Amin',
+      arabicName:
+        initialPreset === 'sadat'
+          ? 'أحمد وحيد شعبان شريف'
+          : 'محمد فرغلي أمين',
+      date: initialDate,
+      serial: formatSerialNumber(loadSavedSerialCounter()),
+      expirationDate: computeAhaExpirationDate(initialDate),
+      instructorName: 'Sally Saad Shaaban',
+      instructorId: generateInstructorId(),
+      ecardCode: generateEcardCode(),
+      periodFrom: '٢٠٢٥/٨/١٥',
+      periodTo: '٢٠٢٦/١/١٥',
+      certNumber: formatSadatCertNumber(loadSavedSadatCertCounter()),
+    };
+  });
 
   // Batch certificate data
   const [batchRecords, setBatchRecords] = useState<CertificateRecord[]>([]);
   const [selectedBatchIdx, setSelectedBatchIdx] = useState<number>(0);
   const [batchError, setBatchError] = useState<string | null>(null);
 
-  // Calibration & Enhancement state
-  const [calibration, setCalibration] = useState<CalibrationSettings>(loadSavedCalibration);
+  // Separate per-preset Calibration & Enhancement state
+  const [calibrationsByPreset, setCalibrationsByPreset] = useState<
+    Record<TemplatePresetId, CalibrationSettings>
+  >(() => ({
+    egcpr: loadSavedCalibration('egcpr'),
+    'aha-bls': loadSavedCalibration('aha-bls'),
+    sadat: loadSavedCalibration('sadat'),
+  }));
+  const calibration = calibrationsByPreset[activePreset];
+
   const [enhancement, setEnhancement] = useState<ImageEnhancement>(loadSavedEnhancement);
   const [calibrationOpen, setCalibrationOpen] = useState<boolean>(false);
-  const [activeField, setActiveField] = useState<FieldKey>('englishName');
+  const [activeField, setActiveField] = useState<FieldKey>(() =>
+    loadSavedPresetId() === 'sadat' ? 'arabicName' : 'englishName'
+  );
   const [showGuides, setShowGuides] = useState<boolean>(false);
 
   // Export & certificate creation states
@@ -167,8 +269,9 @@ export default function App() {
     label: string;
   } | null>(null);
 
-  // Check server-side passcode configuration on mount
+  // Check server-side passcode configuration on mount (skip on public /verify route)
   useEffect(() => {
+    if (isPublicVerifyRoute) return;
     let cancelled = false;
     const checkAuthStatus = async () => {
       try {
@@ -192,7 +295,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isPublicVerifyRoute]);
 
   const handleAuthenticated = useCallback((token: string) => {
     setPasscodeConfigured(true);
@@ -216,20 +319,22 @@ export default function App() {
     }
   }, [authToken]);
 
-  // Hydrate persisted template from localStorage (or fall back to built-in EgCPR HD template)
+  // Hydrate initial template (saved custom upload for EgCPR, or active built-in preset)
   useEffect(() => {
     let cancelled = false;
 
     const initTemplate = async () => {
+      const savedPreset = loadSavedPresetId();
       const savedData = localStorage.getItem(STORAGE_KEYS.TEMPLATE_DATA);
       const savedName = localStorage.getItem(STORAGE_KEYS.TEMPLATE_NAME);
 
-      if (savedData) {
+      if (savedPreset === 'egcpr' && savedData) {
         try {
           const img = await loadImageElement(savedData);
           if (!cancelled) {
             setTemplateImg(img);
             setTemplate({
+              presetId: 'egcpr',
               src: savedData,
               name: savedName || 'Custom Template',
               isDefault: false,
@@ -244,13 +349,15 @@ export default function App() {
         }
       }
 
+      const preset = BUILT_IN_PRESETS[savedPreset];
       try {
-        const defaultImg = await loadImageElement(DEFAULT_TEMPLATE_URL);
+        const defaultImg = await loadImageElement(preset.src);
         if (!cancelled) {
           setTemplateImg(defaultImg);
           setTemplate({
-            src: DEFAULT_TEMPLATE_URL,
-            name: 'EgCPR Official BLS Certificate',
+            presetId: preset.id,
+            src: preset.src,
+            name: preset.fullName,
             isDefault: true,
             width: defaultImg.naturalWidth,
             height: defaultImg.naturalHeight,
@@ -269,83 +376,170 @@ export default function App() {
     };
   }, []);
 
-  // Persist calibration & enhancement automatically
+  // Persist calibrations, preset choice & enhancement automatically
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEYS.CALIBRATION, JSON.stringify(calibration));
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_PRESET, activePreset);
+      localStorage.setItem(
+        STORAGE_KEYS.CALIBRATION,
+        JSON.stringify(calibrationsByPreset.egcpr)
+      );
+      localStorage.setItem(
+        STORAGE_KEYS.CALIBRATION_AHA,
+        JSON.stringify(calibrationsByPreset['aha-bls'])
+      );
+      localStorage.setItem(
+        STORAGE_KEYS.CALIBRATION_SADAT,
+        JSON.stringify(calibrationsByPreset.sadat)
+      );
       localStorage.setItem(STORAGE_KEYS.ENHANCEMENT, JSON.stringify(enhancement));
     } catch {
       // Ignore quota errors
     }
-  }, [calibration, enhancement]);
+  }, [activePreset, calibrationsByPreset, enhancement]);
 
-  // Persist serial settings
+  // Persist serial & Sadat certificate counter settings
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.SERIAL_ENABLED, String(includeSerial));
       localStorage.setItem(STORAGE_KEYS.SERIAL_COUNTER, String(serialCounter));
+      localStorage.setItem(
+        STORAGE_KEYS.SADAT_CERT_COUNTER,
+        String(sadatCertCounter)
+      );
     } catch {
       // Ignore storage errors
     }
-  }, [includeSerial, serialCounter]);
+  }, [includeSerial, serialCounter, sadatCertCounter]);
 
   const activeRecord: CertificateRecord =
     mode === 'batch' && batchRecords.length > 0
       ? batchRecords[Math.min(selectedBatchIdx, batchRecords.length - 1)]
       : singleRecord;
 
-  const handleUploadTemplate = useCallback(async (file: File) => {
-    setTemplateError(null);
-    try {
-      const dataUrl = await fileToDataUrl(file);
-      const img = await loadImageElement(dataUrl);
-      const saved = persistTemplateSafely(dataUrl, file.name, img);
-      setTemplateImg(img);
-      setTemplate({
-        src: dataUrl,
-        name: file.name,
-        isDefault: false,
-        width: img.naturalWidth,
-        height: img.naturalHeight,
+  const handleSelectPreset = useCallback(
+    async (presetId: TemplatePresetId) => {
+      const preset = BUILT_IN_PRESETS[presetId];
+      setTemplateError(null);
+      setCertificateGenerated(false);
+      setActiveField(presetId === 'sadat' ? 'arabicName' : 'englishName');
+      setActivePreset(presetId);
+
+      // Reformat active date smoothly to match the chosen template's native date style
+      setSingleRecord((prev) => {
+        const parsed = parseFlexibleDate(prev.date) ?? new Date();
+        const nextDate =
+          presetId === 'aha-bls'
+            ? formatAhaDate(parsed)
+            : presetId === 'sadat'
+              ? formatSadatDate(parsed)
+              : formatEgCprDate(parsed);
+        return {
+          ...prev,
+          date: nextDate,
+          expirationDate: computeAhaExpirationDate(nextDate) || prev.expirationDate,
+          instructorId: prev.instructorId.trim() || generateInstructorId(),
+          ecardCode: prev.ecardCode.trim() || generateEcardCode(),
+          certNumber:
+            prev.certNumber.trim() || formatSadatCertNumber(sadatCertCounter),
+          periodFrom: prev.periodFrom.trim() || '٢٠٢٥/٨/١٥',
+          periodTo: prev.periodTo.trim() || '٢٠٢٦/١/١٥',
+        };
       });
-      if (!saved) {
-        setTemplateError(
-          'Loaded for this session, but the file is too large to persist in localStorage.'
-        );
+
+      try {
+        const img = await loadImageElement(preset.src);
+        setTemplateImg(img);
+        setTemplate({
+          presetId: preset.id,
+          src: preset.src,
+          name: preset.fullName,
+          isDefault: true,
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+        });
+      } catch {
+        setTemplateError(`Could not load ${preset.shortName} template.`);
       }
-    } catch {
-      setTemplateError('Unable to read the selected image file. Please try PNG or JPG.');
-    }
-  }, []);
+    },
+    [sadatCertCounter]
+  );
+
+  const handleUploadTemplate = useCallback(
+    async (file: File) => {
+      setTemplateError(null);
+      try {
+        const dataUrl = await fileToDataUrl(file);
+        const img = await loadImageElement(dataUrl);
+        const saved = persistTemplateSafely(dataUrl, file.name, img);
+        setTemplateImg(img);
+        setTemplate({
+          presetId: activePreset,
+          src: dataUrl,
+          name: file.name,
+          isDefault: false,
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+        });
+        if (!saved) {
+          setTemplateError(
+            'Loaded for this session, but the file is too large to persist in localStorage.'
+          );
+        }
+      } catch {
+        setTemplateError('Unable to read the selected image file. Please try PNG or JPG.');
+      }
+    },
+    [activePreset]
+  );
 
   const handleResetTemplate = useCallback(async () => {
     setTemplateError(null);
     localStorage.removeItem(STORAGE_KEYS.TEMPLATE_DATA);
     localStorage.removeItem(STORAGE_KEYS.TEMPLATE_NAME);
+    const preset = BUILT_IN_PRESETS[activePreset];
     try {
-      const img = await loadImageElement(DEFAULT_TEMPLATE_URL);
+      const img = await loadImageElement(preset.src);
       setTemplateImg(img);
       setTemplate({
-        src: DEFAULT_TEMPLATE_URL,
-        name: 'EgCPR Official BLS Certificate',
+        presetId: preset.id,
+        src: preset.src,
+        name: preset.fullName,
         isDefault: true,
         width: img.naturalWidth,
         height: img.naturalHeight,
       });
     } catch {
-      setTemplateError('Failed to restore built-in EgCPR template.');
+      setTemplateError('Failed to restore built-in template.');
     }
-  }, []);
+  }, [activePreset]);
 
   const handleUpdateField = useCallback(
     (field: FieldKey, patch: Partial<FieldCalibration>) => {
-      setCalibration((prev) => ({
+      setCalibrationsByPreset((prev) => ({
         ...prev,
-        [field]: { ...prev[field], ...patch },
+        [activePreset]: {
+          ...prev[activePreset],
+          [field]: { ...prev[activePreset][field], ...patch },
+        },
       }));
     },
-    []
+    [activePreset]
   );
+
+  const handleResetCalibrationDefaults = useCallback(() => {
+    setCalibrationsByPreset((prev) => ({
+      ...prev,
+      [activePreset]: PRESET_DEFAULT_CALIBRATION[activePreset],
+    }));
+  }, [activePreset]);
+
+  const handleApplyStandardPreset = useCallback(() => {
+    setCalibrationsByPreset((prev) => ({
+      ...prev,
+      egcpr: STANDARD_PRESET_CALIBRATION,
+    }));
+  }, []);
 
   const handleIncrementSerial = useCallback(() => {
     setSerialCounter((prev) => {
@@ -353,6 +547,25 @@ export default function App() {
       setSingleRecord((r) => ({ ...r, serial: formatSerialNumber(next) }));
       return next;
     });
+  }, []);
+
+  const handleIncrementSadatCertNumber = useCallback(() => {
+    setCertificateGenerated(false);
+    setSadatCertCounter((prev) => {
+      const next = prev + 1;
+      setSingleRecord((r) => ({ ...r, certNumber: formatSadatCertNumber(next) }));
+      return next;
+    });
+  }, []);
+
+  const handleRegenerateInstructorId = useCallback(() => {
+    setCertificateGenerated(false);
+    setSingleRecord((r) => ({ ...r, instructorId: generateInstructorId() }));
+  }, []);
+
+  const handleRegenerateEcardCode = useCallback(() => {
+    setCertificateGenerated(false);
+    setSingleRecord((r) => ({ ...r, ecardCode: generateEcardCode() }));
   }, []);
 
   const handleGenerateCertificate = useCallback(() => {
@@ -379,7 +592,29 @@ export default function App() {
     setHighlightCanvas(false);
     setShowGuides(false);
     setRecentExport(null);
-    if (includeSerial) {
+
+    if (activePreset === 'aha-bls') {
+      // Fresh unique eCard Code (+ automatic QR Code) for every new AHA certificate,
+      // while keeping Instructor Name & Date ready for fast sequential issuing
+      setSingleRecord((r) => ({
+        ...r,
+        englishName: '',
+        ecardCode: generateEcardCode(),
+        instructorId: r.instructorId.trim() || generateInstructorId(),
+      }));
+    } else if (activePreset === 'sadat') {
+      // Auto-increment the 6-digit top certificate number for every new Sadat certificate,
+      // while preserving Period From/To and Issue Date for fast sequential issuing
+      setSadatCertCounter((prev) => {
+        const next = prev + 1;
+        setSingleRecord((r) => ({
+          ...r,
+          arabicName: '',
+          certNumber: formatSadatCertNumber(next),
+        }));
+        return next;
+      });
+    } else if (includeSerial) {
       setSerialCounter((prev) => {
         const next = prev + 1;
         setSingleRecord((r) => ({
@@ -397,6 +632,7 @@ export default function App() {
         arabicName: '',
       }));
     }
+
     setNewCertFocusTick((t) => t + 1);
     setExportNotice('جاهز لإدخال شهادة جديدة');
     setTimeout(() => {
@@ -404,16 +640,28 @@ export default function App() {
         prev === 'جاهز لإدخال شهادة جديدة' ? null : prev
       );
     }, 2800);
-  }, [includeSerial]);
+  }, [activePreset, includeSerial]);
 
   const handleUploadBatchFile = useCallback(
     async (file: File) => {
       setBatchError(null);
       try {
+        const fallbackDate =
+          singleRecord.date ||
+          (activePreset === 'aha-bls'
+            ? formatAhaDate(new Date())
+            : activePreset === 'sadat'
+              ? formatSadatDate(new Date())
+              : '4 October 2026');
         const parsed = await parseBatchSpreadsheet(
           file,
-          singleRecord.date || '4 October 2026',
-          serialCounter
+          fallbackDate,
+          serialCounter,
+          singleRecord.instructorName || 'Sally Saad Shaaban',
+          singleRecord.instructorId,
+          sadatCertCounter,
+          singleRecord.periodFrom || '٢٠٢٥/٨/١٥',
+          singleRecord.periodTo || '٢٠٢٦/١/١٥'
         );
         setBatchRecords(parsed);
         setSelectedBatchIdx(0);
@@ -423,7 +671,16 @@ export default function App() {
         );
       }
     },
-    [singleRecord.date, serialCounter]
+    [
+      activePreset,
+      singleRecord.date,
+      singleRecord.instructorName,
+      singleRecord.instructorId,
+      singleRecord.periodFrom,
+      singleRecord.periodTo,
+      serialCounter,
+      sadatCertCounter,
+    ]
   );
 
   const handleDownloadPng = async () => {
@@ -434,6 +691,7 @@ export default function App() {
         templateImg,
         activeRecord,
         calibration,
+        activePreset,
         includeSerial,
         enhancement
       );
@@ -456,6 +714,7 @@ export default function App() {
         templateImg,
         activeRecord,
         calibration,
+        activePreset,
         includeSerial,
         enhancement
       );
@@ -479,6 +738,7 @@ export default function App() {
         templateImg,
         batchRecords,
         calibration,
+        activePreset,
         includeSerial,
         (completed, total, label) => {
           setZipProgress({ completed, total, label });
@@ -496,6 +756,10 @@ export default function App() {
       setZipProgress(null);
     }
   };
+
+  if (isPublicVerifyRoute) {
+    return <CertificateVerifyView />;
+  }
 
   if (authChecking) {
     return (
@@ -517,6 +781,15 @@ export default function App() {
     );
   }
 
+  if (previewQrMode) {
+    return (
+      <CertificateVerifyView
+        previewRecord={activeRecord}
+        onBackToStudio={() => setPreviewQrMode(false)}
+      />
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-[#0D1117] text-slate-100 lg:h-screen lg:overflow-hidden">
       {/* Top Header: Luxury Obsidian Atelier Bar */}
@@ -529,7 +802,7 @@ export default function App() {
             /
           </span>
           <span className="truncate text-[13px] font-medium text-slate-400">
-            EgCPR Certificate Studio
+            {BUILT_IN_PRESETS[activePreset].fullName}
           </span>
         </div>
 
@@ -591,11 +864,50 @@ export default function App() {
 
       {/* Main Split Workspace: Left Obsidian Inspector + Center Framed Gallery Canvas */}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        {/* Left Control Sidebar — Primary Name & Date inputs placed FIRST above the fold */}
+        {/* Left Control Sidebar */}
         <aside className="flex w-full shrink-0 flex-col border-b border-[#1E2736] bg-[#131923] lg:w-[368px] lg:border-b-0 lg:border-r">
           <div className="flex-1 lg:overflow-y-auto">
-            {/* 1. Data Entry Mode Switcher (Top of Sidebar) */}
-            <div className="border-b border-[#1E2736] px-5 py-3">
+            {/* 0. Ready-Made Certificate Template Switcher */}
+            <div className="border-b border-[#1E2736] px-5 pb-3 pt-3.5">
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <span className="text-[11px] font-semibold tracking-wide text-slate-400">
+                  Certificate Template
+                </span>
+                <span className="font-arabic text-[11px] text-[#D4AF6A]">
+                  اختر القالب الجاهز
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['egcpr', 'aha-bls', 'sadat'] as TemplatePresetId[]).map(
+                  (presetKey) => {
+                    const preset = BUILT_IN_PRESETS[presetKey];
+                    const selected = activePreset === presetKey;
+                    return (
+                      <button
+                        key={presetKey}
+                        type="button"
+                        onClick={() => handleSelectPreset(presetKey)}
+                        className={`flex flex-col items-start rounded-lg border px-2 py-2 text-left transition-colors cursor-pointer ${
+                          selected
+                            ? 'border-[#D4AF6A] bg-[#1E2738] text-[#F3DFAF]'
+                            : 'border-[#222B3A] bg-[#0E131B] text-slate-400 hover:border-[#34435C] hover:text-slate-200'
+                        }`}
+                      >
+                        <span className="w-full truncate text-[11px] font-semibold">
+                          {preset.shortName}
+                        </span>
+                        <span className="font-arabic w-full truncate text-[10px] opacity-80">
+                          {preset.arabicName}
+                        </span>
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+            </div>
+
+            {/* 1. Data Entry Mode Switcher */}
+            <div className="border-b border-[#1E2736] px-5 py-2.5">
               <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#222B3A] bg-[#0D1117] p-1">
                 <button
                   type="button"
@@ -623,9 +935,10 @@ export default function App() {
               </div>
             </div>
 
-            {/* 2. Primary Data Entry Panel (English Name, Arabic Name, Issue Date, Quick Export) */}
+            {/* 2. Dynamic Data Entry Panel (adapts automatically to EgCPR, AHA BLS & Sadat Academy) */}
             {mode === 'single' ? (
               <SingleModePanel
+                presetId={activePreset}
                 record={singleRecord}
                 includeSerial={includeSerial}
                 isGenerated={certificateGenerated}
@@ -641,6 +954,10 @@ export default function App() {
                   setCertificateGenerated(false);
                   handleIncrementSerial();
                 }}
+                onIncrementSadatCertNumber={handleIncrementSadatCertNumber}
+                onRegenerateInstructorId={handleRegenerateInstructorId}
+                onRegenerateEcardCode={handleRegenerateEcardCode}
+                onPreviewQrPage={() => setPreviewQrMode(true)}
                 onGenerateCertificate={handleGenerateCertificate}
                 onResetForNew={handleResetForNew}
                 focusTrigger={newCertFocusTick}
@@ -653,6 +970,7 @@ export default function App() {
               />
             ) : (
               <BatchModePanel
+                presetId={activePreset}
                 records={batchRecords}
                 selectedIndex={selectedBatchIdx}
                 includeSerial={includeSerial}
@@ -660,7 +978,7 @@ export default function App() {
                 zipProgress={zipProgress}
                 errorMessage={batchError}
                 onUploadFile={handleUploadBatchFile}
-                onDownloadSample={downloadSampleExcelTemplate}
+                onDownloadSample={() => downloadSampleExcelTemplate(activePreset)}
                 onSelectIndex={setSelectedBatchIdx}
                 onRemoveRecord={(idx) => {
                   setBatchRecords((prev) => {
@@ -681,11 +999,13 @@ export default function App() {
               />
             )}
 
-            {/* 3. Collapsible Template Management (1-click accessible, never pushes Date below fold) */}
+            {/* 3. Collapsible Template Management */}
             <TemplateManager
               template={template}
+              activePreset={activePreset}
               isOpen={templateDrawerOpen}
               onToggleOpen={() => setTemplateDrawerOpen((o) => !o)}
+              onSelectPreset={handleSelectPreset}
               onUploadTemplate={handleUploadTemplate}
               onResetTemplate={handleResetTemplate}
               errorMessage={templateError}
@@ -693,22 +1013,22 @@ export default function App() {
 
             {/* 4. Collapsible Fine-Tuning Calibration Panel */}
             <CalibrationDrawer
+              presetId={activePreset}
               isOpen={calibrationOpen}
               onToggleOpen={() => setCalibrationOpen((o) => !o)}
               calibration={calibration}
               activeField={activeField}
               onSelectField={setActiveField}
               onUpdateField={handleUpdateField}
-              onResetDefaults={() => setCalibration(DEFAULT_CALIBRATION)}
-              onApplyStandardPreset={() =>
-                setCalibration(STANDARD_PRESET_CALIBRATION)
-              }
+              onResetDefaults={handleResetCalibrationDefaults}
+              onApplyStandardPreset={handleApplyStandardPreset}
             />
           </div>
         </aside>
 
         {/* Live Interactive Certificate Canvas */}
         <CertificateCanvas
+          presetId={activePreset}
           templateImg={templateImg}
           record={activeRecord}
           calibration={calibration}

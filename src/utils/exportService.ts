@@ -5,16 +5,23 @@ import {
   CalibrationSettings,
   CertificateRecord,
   ImageEnhancement,
+  TemplatePresetId,
 } from '../types/certificate';
 import {
+  computeAhaExpirationDate,
   ensureCanvasFontsReady,
+  formatSadatCertNumber,
   formatSerialNumber,
+  generateEcardCode,
+  generateInstructorId,
   renderCertificateToCanvas,
   sanitizeFileName,
 } from './canvasRenderer';
 
 /** True 300 DPI A4 Landscape width in pixels (297mm @ 300 DPI = 3508px) */
-export const PRINT_EXPORT_WIDTH_PX = 3508;
+export const PRINT_EXPORT_WIDTH_LANDSCAPE_PX = 3508;
+/** True 300 DPI A4 Portrait width in pixels (210mm @ 300 DPI = 2480px) */
+export const PRINT_EXPORT_WIDTH_PORTRAIT_PX = 2480;
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -28,6 +35,14 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+function getPrintTargetWidth(templateImg: HTMLImageElement): number {
+  const natW = templateImg.naturalWidth || templateImg.width;
+  const natH = templateImg.naturalHeight || templateImg.height;
+  return natW >= natH
+    ? PRINT_EXPORT_WIDTH_LANDSCAPE_PX
+    : PRINT_EXPORT_WIDTH_PORTRAIT_PX;
+}
+
 /**
  * Renders a clean (guide-free), ultra-crisp 300 DPI offscreen canvas for export.
  */
@@ -35,18 +50,20 @@ async function renderExportCanvas(
   templateImg: HTMLImageElement,
   record: CertificateRecord,
   calibration: CalibrationSettings,
+  presetId: TemplatePresetId,
   includeSerial: boolean,
   enhancement?: ImageEnhancement,
-  targetWidth = PRINT_EXPORT_WIDTH_PX
+  targetWidth?: number
 ): Promise<HTMLCanvasElement> {
   await ensureCanvasFontsReady();
   const offscreen = document.createElement('canvas');
   renderCertificateToCanvas(offscreen, templateImg, record, calibration, {
+    presetId,
     showGuides: false,
     activeField: null,
     includeSerial,
     enhancement,
-    targetWidth,
+    targetWidth: targetWidth ?? getPrintTargetWidth(templateImg),
   });
   return offscreen;
 }
@@ -58,6 +75,7 @@ export async function exportSinglePng(
   templateImg: HTMLImageElement,
   record: CertificateRecord,
   calibration: CalibrationSettings,
+  presetId: TemplatePresetId,
   includeSerial: boolean,
   enhancement?: ImageEnhancement
 ): Promise<{ width: number; height: number; fileName: string }> {
@@ -65,9 +83,9 @@ export async function exportSinglePng(
     templateImg,
     record,
     calibration,
+    presetId,
     includeSerial,
-    enhancement,
-    PRINT_EXPORT_WIDTH_PX
+    enhancement
   );
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
@@ -75,19 +93,24 @@ export async function exportSinglePng(
       'image/png'
     );
   });
-  const fileName = `${sanitizeFileName(record.englishName, 'Certificate')}.png`;
+  const preferredName =
+    presetId === 'sadat'
+      ? record.arabicName || record.certNumber
+      : record.englishName || record.arabicName;
+  const fileName = `${sanitizeFileName(preferredName, 'Certificate')}.png`;
   triggerBlobDownload(blob, fileName);
   return { width: canvas.width, height: canvas.height, fileName };
 }
 
 /**
- * Exports a print-ready A4 Landscape PDF (300 DPI lossless PNG embedded)
- * matching the exact canvas aspect ratio with zero margin loss.
+ * Exports a print-ready A4 PDF (automatically Portrait or Landscape to match template)
+ * with zero margin loss.
  */
 export async function exportSinglePdf(
   templateImg: HTMLImageElement,
   record: CertificateRecord,
   calibration: CalibrationSettings,
+  presetId: TemplatePresetId,
   includeSerial: boolean,
   enhancement?: ImageEnhancement
 ): Promise<{ width: number; height: number; fileName: string }> {
@@ -95,34 +118,129 @@ export async function exportSinglePdf(
     templateImg,
     record,
     calibration,
+    presetId,
     includeSerial,
-    enhancement,
-    PRINT_EXPORT_WIDTH_PX
+    enhancement
   );
   const imgData = canvas.toDataURL('image/png');
 
-  const pageWidthMm = 297;
+  const isLandscape = canvas.width >= canvas.height;
+  const pageWidthMm = isLandscape ? 297 : 210;
   const aspect = canvas.height / canvas.width;
   const pageHeightMm = Number((pageWidthMm * aspect).toFixed(2));
 
   const pdf = new jsPDF({
-    orientation: 'landscape',
+    orientation: isLandscape ? 'landscape' : 'portrait',
     unit: 'mm',
     format: [pageWidthMm, pageHeightMm],
     compress: true,
   });
 
   pdf.addImage(imgData, 'PNG', 0, 0, pageWidthMm, pageHeightMm, undefined, 'FAST');
-  const fileName = `${sanitizeFileName(record.englishName, 'Certificate')}.pdf`;
+  const preferredName =
+    presetId === 'sadat'
+      ? record.arabicName || record.certNumber
+      : record.englishName || record.arabicName;
+  const fileName = `${sanitizeFileName(preferredName, 'Certificate')}.pdf`;
   const pdfBlob = pdf.output('blob');
   triggerBlobDownload(pdfBlob, fileName);
   return { width: canvas.width, height: canvas.height, fileName };
 }
 
 /**
- * Generates a downloadable sample Excel (.xlsx) workbook with the expected columns.
+ * Generates a downloadable sample Excel (.xlsx) workbook tailored to the active template preset.
  */
-export function downloadSampleExcelTemplate(): void {
+export function downloadSampleExcelTemplate(presetId: TemplatePresetId): void {
+  if (presetId === 'aha-bls') {
+    const sampleRows = [
+      {
+        English_Name: 'AHMED WAHEED SHAABAN',
+        Date_Completed: '2 Dec 2026',
+        Instructor_Name: 'Sally Saad Shaaban',
+        Instructor_ID: '',
+        eCard_Code: '',
+      },
+      {
+        English_Name: 'SARA MAHMOUD HASSAN',
+        Date_Completed: '2 Dec 2026',
+        Instructor_Name: 'Sally Saad Shaaban',
+        Instructor_ID: '',
+        eCard_Code: '',
+      },
+      {
+        English_Name: 'MOHAMED FARGHALY AMIN',
+        Date_Completed: '2 Dec 2026',
+        Instructor_Name: 'Sally Saad Shaaban',
+        Instructor_ID: '',
+        eCard_Code: '',
+      },
+    ];
+
+    const worksheet = XLSX.utils.json_to_sheet(sampleRows, {
+      header: [
+        'English_Name',
+        'Date_Completed',
+        'Instructor_Name',
+        'Instructor_ID',
+        'eCard_Code',
+      ],
+    });
+    worksheet['!cols'] = [
+      { wch: 28 },
+      { wch: 16 },
+      { wch: 24 },
+      { wch: 16 },
+      { wch: 16 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'AHA_BLS_Batch');
+    XLSX.writeFile(workbook, 'AHA_BLS_Batch_Template.xlsx');
+    return;
+  }
+
+  if (presetId === 'sadat') {
+    const sampleRows = [
+      {
+        Arabic_Name: 'أحمد وحيد شعبان شريف',
+        Period_From: '٢٠٢٥/٨/١٥',
+        Period_To: '٢٠٢٦/١/١٥',
+        Issue_Date: '٢٠٢٦/٢/١٥',
+        Cert_Number: '',
+      },
+      {
+        Arabic_Name: 'سارة محمود حسن علي',
+        Period_From: '٢٠٢٥/٨/١٥',
+        Period_To: '٢٠٢٦/١/١٥',
+        Issue_Date: '٢٠٢٦/٢/١٥',
+        Cert_Number: '',
+      },
+      {
+        Arabic_Name: 'محمد فرغلي أمين',
+        Period_From: '٢٠٢٥/٨/١٥',
+        Period_To: '٢٠٢٦/١/١٥',
+        Issue_Date: '٢٠٢٦/٢/١٥',
+        Cert_Number: '',
+      },
+    ];
+
+    const worksheet = XLSX.utils.json_to_sheet(sampleRows, {
+      header: ['Arabic_Name', 'Period_From', 'Period_To', 'Issue_Date', 'Cert_Number'],
+    });
+    worksheet['!cols'] = [
+      { wch: 30 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 14 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Sadat_Batch');
+    XLSX.writeFile(workbook, 'Sadat_Academy_Batch_Template.xlsx');
+    return;
+  }
+
   const sampleRows = [
     {
       English_Name: 'Mohamed Farghaly Amin',
@@ -162,11 +280,17 @@ export function downloadSampleExcelTemplate(): void {
 
 /**
  * Parses an uploaded .xlsx or .csv file into normalized CertificateRecord rows.
+ * For AHA BLS rows, auto-computes +2yr Expiration Date and auto-generates unique eCard Code / Instructor ID if blank.
  */
 export async function parseBatchSpreadsheet(
   file: File,
   fallbackDate: string,
-  startingSerialCounter: number
+  startingSerialCounter: number,
+  fallbackInstructorName = 'Sally Saad Shaaban',
+  fallbackInstructorId = '',
+  startingSadatCertCounter = 19844,
+  fallbackPeriodFrom = '٢٠٢٥/٨/١٥',
+  fallbackPeriodTo = '٢٠٢٦/١/١٥'
 ): Promise<CertificateRecord[]> {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: 'array', codepage: 65001 });
@@ -185,13 +309,15 @@ export async function parseBatchSpreadsheet(
     throw new Error('No trainee records were found in the uploaded file.');
   }
 
+  const normalizeKey = (s: string) =>
+    s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
   const pickColumn = (row: Record<string, unknown>, candidates: string[]): string => {
     const entries = Object.entries(row);
     for (const candidate of candidates) {
-      const target = candidate.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const target = normalizeKey(candidate);
       for (const [key, val] of entries) {
-        const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, '');
-        if (normalizedKey === target) {
+        if (normalizeKey(key) === target) {
           return String(val ?? '').trim();
         }
       }
@@ -199,6 +325,7 @@ export async function parseBatchSpreadsheet(
     return '';
   };
 
+  const sharedFallbackInstId = fallbackInstructorId.trim() || generateInstructorId();
   const records: CertificateRecord[] = [];
   rawRows.forEach((row, index) => {
     const englishName = pickColumn(row, [
@@ -213,13 +340,50 @@ export async function parseBatchSpreadsheet(
       'Arabic Name',
       'ArabicName',
       'الاسم',
+      'اسم المتدرب',
     ]);
     const date =
-      pickColumn(row, ['Date', 'Issue_Date', 'Issue Date', 'Certificate_Date']) ||
-      fallbackDate;
+      pickColumn(row, [
+        'Date_Completed',
+        'Date Completed',
+        'Issue_Date',
+        'Issue Date',
+        'Date',
+        'Certificate_Date',
+        'تاريخ الصدور',
+        'التاريخ',
+      ]) || fallbackDate;
     const serial =
       pickColumn(row, ['Serial', 'Serial_Number', 'Serial Number', 'ID']) ||
       formatSerialNumber(startingSerialCounter + index);
+
+    const expirationDate =
+      pickColumn(row, ['Expiration_Date', 'Expiration Date', 'Expires']) ||
+      computeAhaExpirationDate(date);
+    const instructorName =
+      pickColumn(row, ['Instructor_Name', 'Instructor Name', 'Instructor']) ||
+      fallbackInstructorName;
+    const instructorId =
+      pickColumn(row, ['Instructor_ID', 'Instructor ID', 'InstructorId']) ||
+      sharedFallbackInstId;
+    const ecardCode =
+      pickColumn(row, ['eCard_Code', 'eCard Code', 'eCardCode', 'eCard']) ||
+      generateEcardCode();
+
+    const periodFrom =
+      pickColumn(row, ['Period_From', 'Period From', 'From', 'الفترة من', 'من']) ||
+      fallbackPeriodFrom;
+    const periodTo =
+      pickColumn(row, ['Period_To', 'Period To', 'To', 'الفترة إلى', 'الفترة الى', 'إلى', 'الى']) ||
+      fallbackPeriodTo;
+    const certNumber =
+      pickColumn(row, [
+        'Cert_Number',
+        'Cert Number',
+        'Certificate_Number',
+        'Certificate Number',
+        'رقم الشهادة',
+      ]) || formatSadatCertNumber(startingSadatCertCounter + index);
 
     if (englishName || arabicName) {
       records.push({
@@ -228,13 +392,20 @@ export async function parseBatchSpreadsheet(
         arabicName,
         date,
         serial,
+        expirationDate,
+        instructorName,
+        instructorId,
+        ecardCode,
+        periodFrom,
+        periodTo,
+        certNumber,
       });
     }
   });
 
   if (!records.length) {
     throw new Error(
-      'Could not find valid rows. Ensure columns are named English_Name, Arabic_Name, and Date.'
+      'Could not find valid rows. Ensure columns include English_Name or Arabic_Name.'
     );
   }
 
@@ -249,6 +420,7 @@ export async function exportBatchZip(
   templateImg: HTMLImageElement,
   records: CertificateRecord[],
   calibration: CalibrationSettings,
+  presetId: TemplatePresetId,
   includeSerial: boolean,
   onProgress?: (completed: number, total: number, currentName: string) => void,
   enhancement?: ImageEnhancement
@@ -265,6 +437,7 @@ export async function exportBatchZip(
     onProgress?.(i, records.length, displayName);
 
     renderCertificateToCanvas(offscreen, templateImg, rec, calibration, {
+      presetId,
       showGuides: false,
       activeField: null,
       includeSerial,
@@ -278,7 +451,11 @@ export async function exportBatchZip(
       );
     });
 
-    const baseName = sanitizeFileName(rec.englishName, `Certificate_${i + 1}`);
+    const preferredName =
+      presetId === 'sadat'
+        ? rec.arabicName || rec.certNumber
+        : rec.englishName || rec.arabicName;
+    const baseName = sanitizeFileName(preferredName, `Certificate_${i + 1}`);
     const seen = usedNames.get(baseName.toLowerCase()) ?? 0;
     usedNames.set(baseName.toLowerCase(), seen + 1);
     const uniqueFileName = seen === 0 ? `${baseName}.png` : `${baseName}_${seen + 1}.png`;
@@ -294,5 +471,11 @@ export async function exportBatchZip(
   onProgress?.(records.length, records.length, 'Compressing ZIP archive...');
   const zipBlob = await zip.generateAsync({ type: 'blob' });
   const stamp = new Date().toISOString().slice(0, 10);
-  triggerBlobDownload(zipBlob, `EgCPR_Certificates_${stamp}.zip`);
+  const prefix =
+    presetId === 'aha-bls'
+      ? 'AHA_BLS_Certificates'
+      : presetId === 'sadat'
+        ? 'Sadat_Academy_Certificates'
+        : 'EgCPR_Certificates';
+  triggerBlobDownload(zipBlob, `${prefix}_${stamp}.zip`);
 }

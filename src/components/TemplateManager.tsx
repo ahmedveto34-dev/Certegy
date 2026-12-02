@@ -1,26 +1,37 @@
 import React, { useRef, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Image as ImageIcon,
   RotateCcw,
   Upload,
 } from 'lucide-react';
-import { TemplateConfig } from '../types/certificate';
+import {
+  BUILT_IN_PRESETS,
+  TemplateConfig,
+  TemplatePresetId,
+} from '../types/certificate';
 
 interface TemplateManagerProps {
   template: TemplateConfig;
+  activePreset: TemplatePresetId;
   isOpen: boolean;
   onToggleOpen: () => void;
+  onSelectPreset: (presetId: TemplatePresetId) => void;
   onUploadTemplate: (file: File) => Promise<void>;
   onResetTemplate: () => void;
   errorMessage?: string | null;
 }
 
+const PRESET_LIST: TemplatePresetId[] = ['egcpr', 'aha-bls', 'sadat'];
+
 export const TemplateManager: React.FC<TemplateManagerProps> = ({
   template,
+  activePreset,
   isOpen,
   onToggleOpen,
+  onSelectPreset,
   onUploadTemplate,
   onResetTemplate,
   errorMessage,
@@ -66,7 +77,50 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       </button>
 
       {isOpen && (
-        <div className="border-t border-[#1D2533] px-5 pb-4 pt-3">
+        <div className="space-y-3 border-t border-[#1D2533] px-5 pb-4 pt-3">
+          {/* Ready-Made Built-In Templates */}
+          <div className="grid grid-cols-3 gap-2">
+            {PRESET_LIST.map((presetKey) => {
+              const preset = BUILT_IN_PRESETS[presetKey];
+              const isSelected = activePreset === presetKey && template.isDefault;
+              return (
+                <button
+                  key={presetKey}
+                  type="button"
+                  onClick={() => onSelectPreset(presetKey)}
+                  className={`group flex flex-col overflow-hidden rounded-lg border text-left transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'border-[#D4AF6A] bg-[#1D2638]'
+                      : 'border-[#273244] bg-[#161E2B] hover:border-[#3D4E69]'
+                  }`}
+                >
+                  <div className="relative h-16 w-full overflow-hidden bg-[#0D1117]">
+                    <img
+                      src={preset.src}
+                      alt={preset.fullName}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover object-top opacity-90 transition-opacity group-hover:opacity-100"
+                    />
+                    {isSelected && (
+                      <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#D4AF6A] text-[#0D1117]">
+                        <Check className="h-3 w-3 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="px-2 py-1.5">
+                    <span className="block truncate text-[11px] font-semibold text-slate-100">
+                      {preset.shortName}
+                    </span>
+                    <span className="font-arabic block truncate text-[10px] text-slate-400">
+                      {preset.arabicName}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Active Template Info / Dropzone */}
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -112,7 +166,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
             </div>
           </div>
 
-          <div className="mt-2.5 flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <input
               ref={fileInputRef}
               type="file"
@@ -129,14 +183,14 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
               className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-[#2D394E] bg-[#1A2230] px-3 py-2 text-[12px] font-medium text-slate-200 transition-colors hover:border-[#D4AF6A]/60 hover:bg-[#202A3B] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Upload className="h-3.5 w-3.5 text-[#D4AF6A]" />
-              <span>Change Template</span>
+              <span>Upload Custom</span>
             </button>
 
             {!template.isDefault && (
               <button
                 type="button"
                 onClick={onResetTemplate}
-                title="Restore Official EgCPR Template"
+                title="Restore Built-In Template"
                 className="flex items-center justify-center gap-1.5 rounded-md border border-[#2D394E] bg-[#1A2230] px-3 py-2 text-[12px] font-medium text-slate-300 transition-colors hover:border-[#A61C24] hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -146,7 +200,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
           </div>
 
           {errorMessage && (
-            <p className="mt-2 text-[12px] text-rose-400">{errorMessage}</p>
+            <p className="text-[12px] text-rose-400">{errorMessage}</p>
           )}
         </div>
       )}

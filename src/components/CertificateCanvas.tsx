@@ -13,6 +13,8 @@ import {
   FieldCalibration,
   FieldKey,
   ImageEnhancement,
+  PRESET_FIELDS,
+  TemplatePresetId,
 } from '../types/certificate';
 import {
   ensureCanvasFontsReady,
@@ -20,6 +22,7 @@ import {
 } from '../utils/canvasRenderer';
 
 interface CertificateCanvasProps {
+  presetId: TemplatePresetId;
   templateImg: HTMLImageElement | null;
   record: CertificateRecord;
   calibration: CalibrationSettings;
@@ -43,6 +46,7 @@ interface CertificateCanvasProps {
 }
 
 export const CertificateCanvas: React.FC<CertificateCanvasProps> = ({
+  presetId,
   templateImg,
   record,
   calibration,
@@ -81,12 +85,14 @@ export const CertificateCanvas: React.FC<CertificateCanvasProps> = ({
     if (!canvas || !templateImg) return;
 
     renderCertificateToCanvas(canvas, templateImg, record, calibration, {
+      presetId,
       showGuides,
       activeField,
       includeSerial,
       enhancement,
     });
   }, [
+    presetId,
     templateImg,
     record,
     calibration,
@@ -115,9 +121,12 @@ export const CertificateCanvas: React.FC<CertificateCanvasProps> = ({
     const pos = getPointerPercent(e);
     if (!pos) return;
 
-    const candidates: FieldKey[] = includeSerial
-      ? ['englishName', 'arabicName', 'date', 'serial']
-      : ['englishName', 'arabicName', 'date'];
+    const candidates: FieldKey[] =
+      presetId === 'egcpr'
+        ? includeSerial
+          ? ['englishName', 'arabicName', 'date', 'serial']
+          : ['englishName', 'arabicName', 'date']
+        : PRESET_FIELDS[presetId];
 
     let closest: FieldKey | null = null;
     let bestDist = Infinity;

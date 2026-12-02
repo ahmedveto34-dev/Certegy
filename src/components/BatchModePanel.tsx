@@ -7,9 +7,10 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { CertificateRecord } from '../types/certificate';
+import { CertificateRecord, TemplatePresetId } from '../types/certificate';
 
 interface BatchModePanelProps {
+  presetId: TemplatePresetId;
   records: CertificateRecord[];
   selectedIndex: number;
   includeSerial: boolean;
@@ -26,6 +27,7 @@ interface BatchModePanelProps {
 }
 
 export const BatchModePanel: React.FC<BatchModePanelProps> = ({
+  presetId,
   records,
   selectedIndex,
   includeSerial,
@@ -40,6 +42,8 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
   onToggleSerial,
   onExportAllZip,
 }) => {
+  const isAha = presetId === 'aha-bls';
+  const isSadat = presetId === 'sadat';
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [query, setQuery] = useState('');
@@ -54,7 +58,12 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
           rec.englishName.toLowerCase().includes(q) ||
           rec.arabicName.toLowerCase().includes(q) ||
           rec.date.toLowerCase().includes(q) ||
-          rec.serial.toLowerCase().includes(q)
+          rec.serial.toLowerCase().includes(q) ||
+          rec.instructorName.toLowerCase().includes(q) ||
+          rec.ecardCode.toLowerCase().includes(q) ||
+          rec.certNumber.toLowerCase().includes(q) ||
+          rec.periodFrom.toLowerCase().includes(q) ||
+          rec.periodTo.toLowerCase().includes(q)
         );
       });
   }, [records, query]);
@@ -101,7 +110,11 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
             Upload Excel or CSV
           </p>
           <p className="mt-1 text-[11px] text-slate-400">
-            Columns: English_Name, Arabic_Name, Date, Serial
+            {isAha
+              ? 'Columns: English_Name, Date_Completed, Instructor_Name (eCard & QR auto)'
+              : isSadat
+                ? 'Columns: Arabic_Name, Period_From, Period_To, Issue_Date (Cert # auto)'
+                : 'Columns: English_Name, Arabic_Name, Date, Serial'}
           </p>
         </div>
 
@@ -111,7 +124,13 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
           className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#2B374B] bg-[#1A2230] px-3 py-2 text-[12px] font-medium text-slate-200 transition-colors hover:border-[#D4AF6A]/60 hover:bg-[#222C3E] whitespace-nowrap cursor-pointer"
         >
           <FileSpreadsheet className="h-3.5 w-3.5 text-[#D4AF6A]" />
-          <span>Download Sample Excel Template</span>
+          <span>
+            {isAha
+              ? 'Download AHA Sample Excel'
+              : isSadat
+                ? 'Download Sadat Sample Excel'
+                : 'Download Sample Excel Template'}
+          </span>
         </button>
 
         {errorMessage && (
@@ -121,27 +140,29 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
         )}
       </div>
 
-      {/* Serial Toggle for Batch */}
-      <div className="flex items-center justify-between border-y border-[#1E2736] py-2.5">
-        <span className="text-[12px] font-medium text-slate-300">
-          Print Serial Number column
-        </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={includeSerial}
-          onClick={() => onToggleSerial(!includeSerial)}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-            includeSerial ? 'bg-[#A61C24]' : 'bg-[#2A3548]'
-          }`}
-        >
-          <span
-            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-              includeSerial ? 'translate-x-[18px]' : 'translate-x-[3px]'
+      {/* Serial Toggle for Batch (EgCPR only) */}
+      {!isAha && !isSadat && (
+        <div className="flex items-center justify-between border-y border-[#1E2736] py-2.5">
+          <span className="text-[12px] font-medium text-slate-300">
+            Print Serial Number column
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={includeSerial}
+            onClick={() => onToggleSerial(!includeSerial)}
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+              includeSerial ? 'bg-[#A61C24]' : 'bg-[#2A3548]'
             }`}
-          />
-        </button>
-      </div>
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                includeSerial ? 'translate-x-[18px]' : 'translate-x-[3px]'
+              }`}
+            />
+          </button>
+        </div>
+      )}
 
       {/* Loaded Records Preview Table */}
       {records.length > 0 ? (
@@ -198,19 +219,51 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
                         {originalIndex + 1}
                       </td>
                       <td className="max-w-[200px] px-2 py-2">
-                        <p className="truncate font-semibold text-slate-100">
-                          {rec.englishName || '—'}
-                        </p>
-                        <p
-                          dir="rtl"
-                          className="font-arabic truncate text-[12px] text-[#E6CFA0]"
-                        >
-                          {rec.arabicName || '—'}
-                        </p>
-                        <p className="mt-0.5 truncate font-mono-tabular text-[10px] text-slate-400">
-                          {rec.date}
-                          {includeSerial && rec.serial ? ` · ${rec.serial}` : ''}
-                        </p>
+                        {isSadat ? (
+                          <>
+                            <p
+                              dir="rtl"
+                              className="font-arabic truncate text-[12.5px] font-bold text-slate-100"
+                            >
+                              {rec.arabicName || '—'}
+                            </p>
+                            <p className="mt-0.5 truncate font-mono-tabular text-[10.5px] text-[#E6CFA0]">
+                              #{rec.certNumber} · {rec.date}
+                            </p>
+                            <p className="mt-0.5 truncate text-[10px] text-slate-400">
+                              {rec.periodFrom} → {rec.periodTo}
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="truncate font-semibold text-slate-100">
+                              {rec.englishName || '—'}
+                            </p>
+                            {isAha ? (
+                              <>
+                                <p className="truncate text-[11px] text-[#E6CFA0]">
+                                  {rec.instructorName || '—'}
+                                </p>
+                                <p className="mt-0.5 truncate font-mono-tabular text-[10px] text-slate-400">
+                                  {rec.date} → {rec.expirationDate} · {rec.ecardCode}
+                                </p>
+                              </>
+                            ) : (
+                              <>
+                                <p
+                                  dir="rtl"
+                                  className="font-arabic truncate text-[12px] text-[#E6CFA0]"
+                                >
+                                  {rec.arabicName || '—'}
+                                </p>
+                                <p className="mt-0.5 truncate font-mono-tabular text-[10px] text-slate-400">
+                                  {rec.date}
+                                  {includeSerial && rec.serial ? ` · ${rec.serial}` : ''}
+                                </p>
+                              </>
+                            )}
+                          </>
+                        )}
                       </td>
                       <td className="px-1.5 py-2 align-top">
                         <button
@@ -219,7 +272,7 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
                             e.stopPropagation();
                             onRemoveRecord(originalIndex);
                           }}
-                          aria-label={`Remove ${rec.englishName}`}
+                          aria-label={`Remove ${rec.englishName || rec.arabicName}`}
                           className="rounded p-1 text-slate-500 hover:bg-[#253042] hover:text-rose-400 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

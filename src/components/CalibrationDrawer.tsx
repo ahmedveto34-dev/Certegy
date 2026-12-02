@@ -15,10 +15,13 @@ import {
   FIELD_LABELS,
   FieldCalibration,
   FieldKey,
+  PRESET_FIELDS,
+  TemplatePresetId,
   TextAlignOption,
 } from '../types/certificate';
 
 interface CalibrationDrawerProps {
+  presetId: TemplatePresetId;
   isOpen: boolean;
   onToggleOpen: () => void;
   calibration: CalibrationSettings;
@@ -29,13 +32,19 @@ interface CalibrationDrawerProps {
   onApplyStandardPreset: () => void;
 }
 
-const FIELD_ORDER: FieldKey[] = ['englishName', 'arabicName', 'date', 'serial'];
-
 const SHORT_TABS: Record<FieldKey, string> = {
-  englishName: 'English',
-  arabicName: 'Arabic',
+  englishName: 'Name',
+  arabicName: 'Name',
   date: 'Date',
   serial: 'Serial',
+  expirationDate: 'Expires',
+  instructorName: 'Instructor',
+  instructorId: 'Inst. ID',
+  ecardCode: 'eCard',
+  qrCode: 'QR Code',
+  periodFrom: 'From',
+  periodTo: 'To',
+  certNumber: 'Cert #',
 };
 
 function clampAndRound(val: number, min: number, max: number): number {
@@ -44,6 +53,7 @@ function clampAndRound(val: number, min: number, max: number): number {
 }
 
 export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
+  presetId,
   isOpen,
   onToggleOpen,
   calibration,
@@ -53,7 +63,14 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
   onResetDefaults,
   onApplyStandardPreset,
 }) => {
-  const current = calibration[activeField];
+  const fieldOrder = PRESET_FIELDS[presetId];
+  const resolvedField = fieldOrder.includes(activeField)
+    ? activeField
+    : fieldOrder[0];
+  const current = calibration[resolvedField];
+  const isQr = resolvedField === 'qrCode';
+  const sizeMin = isQr ? 3.0 : 0.5;
+  const sizeMax = isQr ? 15.0 : 8.0;
 
   const nudge = (
     prop: 'x' | 'y' | 'fontSize',
@@ -61,7 +78,7 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
     min: number,
     max: number
   ) => {
-    onUpdateField(activeField, {
+    onUpdateField(resolvedField, {
       [prop]: clampAndRound(current[prop] + delta, min, max),
     });
   };
@@ -94,22 +111,30 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
 
       {isOpen && (
         <div className="space-y-4 border-t border-[#1D2533] px-5 pb-5 pt-3.5">
-          {/* Field Selector Segmented Control */}
-          <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#0E131B] p-1 border border-[#1E2736]">
-            {FIELD_ORDER.map((field) => {
-              const selected = activeField === field;
+          {/* Field Selector Control */}
+          <div
+            className={`grid gap-1 rounded-lg border border-[#1E2736] bg-[#0E131B] p-1 ${
+              fieldOrder.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
+            }`}
+          >
+            {fieldOrder.map((field) => {
+              const selected = resolvedField === field;
+              const tabLabel =
+                presetId === 'egcpr' && field === 'arabicName'
+                  ? 'Arabic'
+                  : SHORT_TABS[field];
               return (
                 <button
                   key={field}
                   type="button"
                   onClick={() => onSelectField(field)}
-                  className={`rounded-md py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`rounded-md px-1 py-1.5 text-[10.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     selected
                       ? 'bg-[#222C3D] text-[#F3DFAF]'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {SHORT_TABS[field]}
+                  {tabLabel}
                 </button>
               );
             })}
@@ -117,10 +142,10 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
 
           <div className="flex items-center justify-between">
             <span className="text-[12px] font-medium text-slate-200">
-              {FIELD_LABELS[activeField].label}
+              {FIELD_LABELS[resolvedField].label}
             </span>
             <span className="font-arabic text-[12px] text-[#D4AF6A]">
-              {FIELD_LABELS[activeField].arabicLabel}
+              {FIELD_LABELS[resolvedField].arabicLabel}
             </span>
           </div>
 
@@ -148,7 +173,7 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
                   onChange={(e) => {
                     const parsed = parseFloat(e.target.value);
                     if (!Number.isNaN(parsed)) {
-                      onUpdateField(activeField, {
+                      onUpdateField(resolvedField, {
                         x: clampAndRound(parsed, 0, 100),
                       });
                     }
@@ -172,7 +197,7 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
               step={0.1}
               value={current.x}
               onChange={(e) =>
-                onUpdateField(activeField, {
+                onUpdateField(resolvedField, {
                   x: clampAndRound(parseFloat(e.target.value), 0, 100),
                 })
               }
@@ -204,7 +229,7 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
                   onChange={(e) => {
                     const parsed = parseFloat(e.target.value);
                     if (!Number.isNaN(parsed)) {
-                      onUpdateField(activeField, {
+                      onUpdateField(resolvedField, {
                         y: clampAndRound(parsed, 0, 100),
                       });
                     }
@@ -228,7 +253,7 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
               step={0.1}
               value={current.y}
               onChange={(e) =>
-                onUpdateField(activeField, {
+                onUpdateField(resolvedField, {
                   y: clampAndRound(parseFloat(e.target.value), 0, 100),
                 })
               }
@@ -236,17 +261,17 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
             />
           </div>
 
-          {/* Font Size (% of canvas width) */}
+          {/* Font / QR Size (% of canvas width) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-semibold text-slate-400">
-                Font Size (% Width)
+                {isQr ? 'QR Size (% Width)' : 'Font Size (% Width)'}
               </label>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => nudge('fontSize', -0.1, 0.5, 8)}
-                  aria-label="Decrease font size 0.1%"
+                  onClick={() => nudge('fontSize', -0.1, sizeMin, sizeMax)}
+                  aria-label="Decrease size 0.1%"
                   className="flex h-6 w-6 items-center justify-center rounded border border-[#2A3548] bg-[#1A2230] text-slate-200 hover:border-[#D4AF6A]/60 cursor-pointer"
                 >
                   <Minus className="h-3 w-3" />
@@ -254,14 +279,14 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
                 <input
                   type="number"
                   step={0.1}
-                  min={0.5}
-                  max={8}
+                  min={sizeMin}
+                  max={sizeMax}
                   value={current.fontSize}
                   onChange={(e) => {
                     const parsed = parseFloat(e.target.value);
                     if (!Number.isNaN(parsed)) {
-                      onUpdateField(activeField, {
-                        fontSize: clampAndRound(parsed, 0.5, 8),
+                      onUpdateField(resolvedField, {
+                        fontSize: clampAndRound(parsed, sizeMin, sizeMax),
                       });
                     }
                   }}
@@ -269,8 +294,8 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
                 />
                 <button
                   type="button"
-                  onClick={() => nudge('fontSize', 0.1, 0.5, 8)}
-                  aria-label="Increase font size 0.1%"
+                  onClick={() => nudge('fontSize', 0.1, sizeMin, sizeMax)}
+                  aria-label="Increase size 0.1%"
                   className="flex h-6 w-6 items-center justify-center rounded border border-[#2A3548] bg-[#1A2230] text-slate-200 hover:border-[#D4AF6A]/60 cursor-pointer"
                 >
                   <Plus className="h-3 w-3" />
@@ -279,13 +304,13 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
             </div>
             <input
               type="range"
-              min={0.8}
-              max={6.5}
+              min={isQr ? 4.0 : 0.8}
+              max={isQr ? 14.0 : 6.5}
               step={0.1}
               value={current.fontSize}
               onChange={(e) =>
-                onUpdateField(activeField, {
-                  fontSize: clampAndRound(parseFloat(e.target.value), 0.5, 8),
+                onUpdateField(resolvedField, {
+                  fontSize: clampAndRound(parseFloat(e.target.value), sizeMin, sizeMax),
                 })
               }
               className="precision-slider w-full"
@@ -303,7 +328,7 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
                   type="color"
                   value={current.color}
                   onChange={(e) =>
-                    onUpdateField(activeField, { color: e.target.value })
+                    onUpdateField(resolvedField, { color: e.target.value })
                   }
                   className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
                 />
@@ -313,38 +338,40 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
               </div>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-[11px] font-semibold text-slate-400">
-                Alignment
-              </label>
-              <div className="grid grid-cols-3 gap-1 rounded-md border border-[#2A3548] bg-[#0E131B] p-0.5">
-                {(
-                  [
-                    { value: 'left', icon: AlignLeft, label: 'Align left' },
-                    { value: 'center', icon: AlignCenter, label: 'Align center' },
-                    { value: 'right', icon: AlignRight, label: 'Align right' },
-                  ] as {
-                    value: TextAlignOption;
-                    icon: React.FC<{ className?: string }>;
-                    label: string;
-                  }[]
-                ).map(({ value, icon: Icon, label }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-label={label}
-                    onClick={() => onUpdateField(activeField, { align: value })}
-                    className={`flex h-6 items-center justify-center rounded transition-colors cursor-pointer ${
-                      current.align === value
-                        ? 'bg-[#222C3D] text-[#F3DFAF]'
-                        : 'text-slate-500 hover:text-slate-200'
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                  </button>
-                ))}
+            {!isQr && (
+              <div>
+                <label className="mb-1.5 block text-[11px] font-semibold text-slate-400">
+                  Alignment
+                </label>
+                <div className="grid grid-cols-3 gap-1 rounded-md border border-[#2A3548] bg-[#0E131B] p-0.5">
+                  {(
+                    [
+                      { value: 'left', icon: AlignLeft, label: 'Align left' },
+                      { value: 'center', icon: AlignCenter, label: 'Align center' },
+                      { value: 'right', icon: AlignRight, label: 'Align right' },
+                    ] as {
+                      value: TextAlignOption;
+                      icon: React.FC<{ className?: string }>;
+                      label: string;
+                    }[]
+                  ).map(({ value, icon: Icon, label }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-label={label}
+                      onClick={() => onUpdateField(resolvedField, { align: value })}
+                      className={`flex h-6 items-center justify-center rounded transition-colors cursor-pointer ${
+                        current.align === value
+                          ? 'bg-[#222C3D] text-[#F3DFAF]'
+                          : 'text-slate-500 hover:text-slate-200'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Reset & Preset Controls */}
@@ -358,14 +385,16 @@ export const CalibrationDrawer: React.FC<CalibrationDrawerProps> = ({
               <span>Reset Default Positions</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onApplyStandardPreset}
-              title="Apply generic template preset (Date X=39.5%, Y=69.0%)"
-              className="text-[11px] font-medium text-slate-400 transition-colors hover:text-[#D4AF6A] hover:underline whitespace-nowrap cursor-pointer"
-            >
-              Generic preset
-            </button>
+            {presetId === 'egcpr' && (
+              <button
+                type="button"
+                onClick={onApplyStandardPreset}
+                title="Apply generic template preset (Date X=39.5%, Y=69.0%)"
+                className="text-[11px] font-medium text-slate-400 transition-colors hover:text-[#D4AF6A] hover:underline whitespace-nowrap cursor-pointer"
+              >
+                Generic preset
+              </button>
+            )}
           </div>
         </div>
       )}
