@@ -94,7 +94,7 @@ export async function exportSinglePng(
     );
   });
   const preferredName =
-    presetId === 'sadat'
+    presetId === 'sadat' || presetId === 'sadat-quality'
       ? record.arabicName || record.certNumber
       : record.englishName || record.arabicName;
   const fileName = `${sanitizeFileName(preferredName, 'Certificate')}.png`;
@@ -138,7 +138,7 @@ export async function exportSinglePdf(
 
   pdf.addImage(imgData, 'PNG', 0, 0, pageWidthMm, pageHeightMm, undefined, 'FAST');
   const preferredName =
-    presetId === 'sadat'
+    presetId === 'sadat' || presetId === 'sadat-quality'
       ? record.arabicName || record.certNumber
       : record.englishName || record.arabicName;
   const fileName = `${sanitizeFileName(preferredName, 'Certificate')}.pdf`;
@@ -241,6 +241,59 @@ export function downloadSampleExcelTemplate(presetId: TemplatePresetId): void {
     return;
   }
 
+  if (presetId === 'sadat-quality') {
+    const sampleRows = [
+      {
+        Title: 'الاستاذ',
+        Arabic_Name: 'عبدالمحسن مصطفى عبدالمحسن محمد',
+        Period_From: '٢٠٢٥/١٠/٣٠',
+        Period_To: '٢٠٢٦/١٠/٢٩',
+        Issue_Date: '٢٠٢٦/١٠/٢٩',
+        Cert_Number: '',
+      },
+      {
+        Title: 'الدكتورة',
+        Arabic_Name: 'سارة محمود حسن علي',
+        Period_From: '٢٠٢٥/١٠/٣٠',
+        Period_To: '٢٠٢٦/١٠/٢٩',
+        Issue_Date: '٢٠٢٦/١٠/٢٩',
+        Cert_Number: '',
+      },
+      {
+        Title: 'الدكتور',
+        Arabic_Name: 'محمد فرغلي أمين',
+        Period_From: '٢٠٢٥/١٠/٣٠',
+        Period_To: '٢٠٢٦/١٠/٢٩',
+        Issue_Date: '٢٠٢٦/١٠/٢٩',
+        Cert_Number: '',
+      },
+    ];
+
+    const worksheet = XLSX.utils.json_to_sheet(sampleRows, {
+      header: [
+        'Title',
+        'Arabic_Name',
+        'Period_From',
+        'Period_To',
+        'Issue_Date',
+        'Cert_Number',
+      ],
+    });
+    worksheet['!cols'] = [
+      { wch: 14 },
+      { wch: 32 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 14 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Quality_Batch');
+    XLSX.writeFile(workbook, 'Sadat_Quality_Batch_Template.xlsx');
+    return;
+  }
+
   const sampleRows = [
     {
       English_Name: 'Mohamed Farghaly Amin',
@@ -290,7 +343,8 @@ export async function parseBatchSpreadsheet(
   fallbackInstructorId = '',
   startingSadatCertCounter = 19844,
   fallbackPeriodFrom = '٢٠٢٥/٨/١٥',
-  fallbackPeriodTo = '٢٠٢٦/١/١٥'
+  fallbackPeriodTo = '٢٠٢٦/١/١٥',
+  fallbackHonorificTitle = 'الاستاذ'
 ): Promise<CertificateRecord[]> {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: 'array', codepage: 65001 });
@@ -370,6 +424,14 @@ export async function parseBatchSpreadsheet(
       pickColumn(row, ['eCard_Code', 'eCard Code', 'eCardCode', 'eCard']) ||
       generateEcardCode();
 
+    const honorificTitle =
+      pickColumn(row, [
+        'Title',
+        'Honorific_Title',
+        'Honorific Title',
+        'Prefix',
+        'اللقب',
+      ]) || fallbackHonorificTitle;
     const periodFrom =
       pickColumn(row, ['Period_From', 'Period From', 'From', 'الفترة من', 'من']) ||
       fallbackPeriodFrom;
@@ -396,6 +458,7 @@ export async function parseBatchSpreadsheet(
         instructorName,
         instructorId,
         ecardCode,
+        honorificTitle,
         periodFrom,
         periodTo,
         certNumber,
@@ -452,7 +515,7 @@ export async function exportBatchZip(
     });
 
     const preferredName =
-      presetId === 'sadat'
+      presetId === 'sadat' || presetId === 'sadat-quality'
         ? rec.arabicName || rec.certNumber
         : rec.englishName || rec.arabicName;
     const baseName = sanitizeFileName(preferredName, `Certificate_${i + 1}`);
@@ -474,8 +537,10 @@ export async function exportBatchZip(
   const prefix =
     presetId === 'aha-bls'
       ? 'AHA_BLS_Certificates'
-      : presetId === 'sadat'
-        ? 'Sadat_Academy_Certificates'
-        : 'EgCPR_Certificates';
+      : presetId === 'sadat-quality'
+        ? 'Sadat_Quality_Certificates'
+        : presetId === 'sadat'
+          ? 'Sadat_Academy_Certificates'
+          : 'EgCPR_Certificates';
   triggerBlobDownload(zipBlob, `${prefix}_${stamp}.zip`);
 }

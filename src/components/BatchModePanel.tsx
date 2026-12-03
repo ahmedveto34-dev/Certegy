@@ -43,7 +43,8 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
   onExportAllZip,
 }) => {
   const isAha = presetId === 'aha-bls';
-  const isSadat = presetId === 'sadat';
+  const isSadatQuality = presetId === 'sadat-quality';
+  const isSadat = presetId === 'sadat' || isSadatQuality;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [query, setQuery] = useState('');
@@ -57,6 +58,7 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
         return (
           rec.englishName.toLowerCase().includes(q) ||
           rec.arabicName.toLowerCase().includes(q) ||
+          rec.honorificTitle.toLowerCase().includes(q) ||
           rec.date.toLowerCase().includes(q) ||
           rec.serial.toLowerCase().includes(q) ||
           rec.instructorName.toLowerCase().includes(q) ||
@@ -112,9 +114,11 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
           <p className="mt-1 text-[11px] text-slate-400">
             {isAha
               ? 'Columns: English_Name, Date_Completed, Instructor_Name (eCard & QR auto)'
-              : isSadat
-                ? 'Columns: Arabic_Name, Period_From, Period_To, Issue_Date (Cert # auto)'
-                : 'Columns: English_Name, Arabic_Name, Date, Serial'}
+              : isSadatQuality
+                ? 'Columns: Title, Arabic_Name, Period_From, Period_To, Issue_Date (Cert # auto)'
+                : isSadat
+                  ? 'Columns: Arabic_Name, Period_From, Period_To, Issue_Date (Cert # auto)'
+                  : 'Columns: English_Name, Arabic_Name, Date, Serial'}
           </p>
         </div>
 
@@ -127,9 +131,11 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
           <span>
             {isAha
               ? 'Download AHA Sample Excel'
-              : isSadat
-                ? 'Download Sadat Sample Excel'
-                : 'Download Sample Excel Template'}
+              : isSadatQuality
+                ? 'Download Quality Sample Excel'
+                : isSadat
+                  ? 'Download Sadat Sample Excel'
+                  : 'Download Sample Excel Template'}
           </span>
         </button>
 
@@ -225,7 +231,9 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
                               dir="rtl"
                               className="font-arabic truncate text-[12.5px] font-bold text-slate-100"
                             >
-                              {rec.arabicName || '—'}
+                              {isSadatQuality && rec.honorificTitle
+                                ? `${rec.honorificTitle} / ${rec.arabicName || '—'}`
+                                : rec.arabicName || '—'}
                             </p>
                             <p className="mt-0.5 truncate font-mono-tabular text-[10.5px] text-[#E6CFA0]">
                               #{rec.certNumber} · {rec.date}

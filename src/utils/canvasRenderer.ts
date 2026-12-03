@@ -480,6 +480,32 @@ export function renderCertificateToCanvas(
       sadatNumberFont,
       false
     );
+  } else if (options.presetId === 'sadat-quality') {
+    const qualityFont = '"Cairo", sans-serif';
+    const sadatNumberFont = '"JetBrains Mono", "Inter", monospace';
+    const title = record.honorificTitle.trim();
+    const name = record.arabicName.trim();
+    const fullLine = title && name ? `${title} / ${name}` : name || title;
+    drawField('arabicName', fullLine, qualityFont, true);
+    drawField(
+      'periodFrom',
+      toArabicIndicDigits(record.periodFrom),
+      qualityFont,
+      false
+    );
+    drawField(
+      'periodTo',
+      toArabicIndicDigits(record.periodTo),
+      qualityFont,
+      false
+    );
+    drawField('date', toArabicIndicDigits(record.date), qualityFont, false);
+    drawField(
+      'certNumber',
+      toAsciiDigits(record.certNumber),
+      sadatNumberFont,
+      false
+    );
   } else {
     drawField('englishName', record.englishName, '"Inter", Arial, sans-serif', false);
     drawField('arabicName', record.arabicName, '"Cairo", sans-serif', true);

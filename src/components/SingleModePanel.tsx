@@ -86,6 +86,16 @@ const SHORT_MONTHS = [
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
+const QUALITY_TITLES = [
+  'الاستاذ',
+  'الاستاذة',
+  'الدكتور',
+  'الدكتورة',
+  'السيد',
+  'السيدة',
+  'المهندس',
+];
+
 function parseDateOrNow(value: string): Date {
   return parseFlexibleDate(value) ?? new Date();
 }
@@ -113,7 +123,8 @@ export const SingleModePanel: React.FC<SingleModePanelProps> = ({
   canExport,
 }) => {
   const isAha = presetId === 'aha-bls';
-  const isSadat = presetId === 'sadat';
+  const isSadatQuality = presetId === 'sadat-quality';
+  const isSadat = presetId === 'sadat' || isSadatQuality;
   const [calendarTarget, setCalendarTarget] = useState<CalendarTarget | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [viewDate, setViewDate] = useState<Date>(() => parseDateOrNow(record.date));
@@ -368,6 +379,59 @@ export const SingleModePanel: React.FC<SingleModePanelProps> = ({
     <form onSubmit={handleFinishSubmit} className="space-y-3.5 px-5 py-4">
       {isSadat ? (
         <>
+          {/* Sadat Quality: Editable Honorific Title (اللقب) */}
+          {isSadatQuality && (
+            <div>
+              <div className="mb-1 flex items-baseline justify-between">
+                <label
+                  htmlFor="field-sadat-title"
+                  className="text-[12px] font-semibold tracking-wide text-slate-200"
+                >
+                  Title
+                </label>
+                <span className="font-arabic text-[11px] text-[#D4AF6A]">
+                  اللقب (قبل الاسم /)
+                </span>
+              </div>
+              <input
+                id="field-sadat-title"
+                type="text"
+                dir="rtl"
+                value={record.honorificTitle}
+                onFocus={() => onFocusField?.('arabicName')}
+                onChange={(e) => {
+                  setValidationError(null);
+                  onChangeRecord({ honorificTitle: e.target.value });
+                }}
+                placeholder="مثال: الاستاذ / الدكتور / السيدة"
+                className="font-arabic w-full rounded-lg border border-[#2A3548] bg-[#1A2230] px-3 py-1.5 text-[14px] font-bold text-[#F3DFAF] placeholder:font-normal placeholder:text-slate-500 transition-colors focus:border-[#D4AF6A] focus:outline-none focus:ring-2 focus:ring-[#D4AF6A]/20"
+              />
+              <div dir="rtl" className="mt-1.5 flex flex-wrap gap-1">
+                {QUALITY_TITLES.map((t) => {
+                  const active = record.honorificTitle.trim() === t;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setValidationError(null);
+                        onChangeRecord({ honorificTitle: t });
+                        onFocusField?.('arabicName');
+                      }}
+                      className={`font-arabic rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#D4AF6A] bg-[#243045] text-[#F3DFAF]'
+                          : 'border-[#253042] bg-[#141B26] text-slate-400 hover:border-[#3A4A63] hover:text-slate-200'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Sadat Academy: Arabic Trainee Name */}
           <div>
             <div className="mb-1 flex items-baseline justify-between">
@@ -378,7 +442,7 @@ export const SingleModePanel: React.FC<SingleModePanelProps> = ({
                 Trainee Name
               </label>
               <span className="font-arabic text-[11px] text-slate-400">
-                الاسم (بعد السيد /)
+                {isSadatQuality ? 'اسم المتدرب' : 'الاسم (بعد السيد /)'}
               </span>
             </div>
             <input
@@ -392,7 +456,11 @@ export const SingleModePanel: React.FC<SingleModePanelProps> = ({
                 setValidationError(null);
                 onChangeRecord({ arabicName: e.target.value });
               }}
-              placeholder="مثال: أحمد وحيد شعبان شريف"
+              placeholder={
+                isSadatQuality
+                  ? 'مثال: عبدالمحسن مصطفى عبدالمحسن محمد'
+                  : 'مثال: أحمد وحيد شعبان شريف'
+              }
               className="font-arabic w-full rounded-lg border border-[#2A3548] bg-[#1A2230] px-3 py-2 text-[15px] font-bold text-white placeholder:font-normal placeholder:text-slate-500 transition-colors focus:border-[#D4AF6A] focus:outline-none focus:ring-2 focus:ring-[#D4AF6A]/20"
             />
           </div>

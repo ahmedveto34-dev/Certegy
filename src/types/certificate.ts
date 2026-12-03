@@ -1,4 +1,4 @@
-export type TemplatePresetId = 'egcpr' | 'aha-bls' | 'sadat';
+export type TemplatePresetId = 'egcpr' | 'aha-bls' | 'sadat' | 'sadat-quality';
 
 export type FieldKey =
   | 'englishName'
@@ -39,6 +39,7 @@ export interface CertificateRecord {
   instructorId: string;
   ecardCode: string;
   // Sadat Academy fields
+  honorificTitle: string;
   periodFrom: string;
   periodTo: string;
   certNumber: string;
@@ -85,6 +86,8 @@ export const AHA_BLS_TEMPLATE_URL = '/assets/aha-bls-template-hd.jpg';
 
 export const SADAT_TEMPLATE_URL = '/assets/sadat-template-hd.jpg?v=7';
 
+export const SADAT_QUALITY_TEMPLATE_URL = '/assets/sadat-quality-template-hd.jpg?v=1';
+
 export const BUILT_IN_PRESETS: Record<TemplatePresetId, BuiltInTemplatePreset> = {
   egcpr: {
     id: 'egcpr',
@@ -108,10 +111,20 @@ export const BUILT_IN_PRESETS: Record<TemplatePresetId, BuiltInTemplatePreset> =
   },
   sadat: {
     id: 'sadat',
-    shortName: 'Sadat Academy',
-    arabicName: 'أكاديمية السادات',
+    shortName: 'Sadat Infection',
+    arabicName: 'مكافحة العدوى',
     fullName: 'Sadat Academy — Infection Control Diploma',
     src: SADAT_TEMPLATE_URL,
+    width: 3437,
+    height: 2409,
+    orientation: 'landscape',
+  },
+  'sadat-quality': {
+    id: 'sadat-quality',
+    shortName: 'Sadat Quality',
+    arabicName: 'شهادة الجودة',
+    fullName: 'Sadat Academy — Total Quality Management Diploma',
+    src: SADAT_QUALITY_TEMPLATE_URL,
     width: 3437,
     height: 2409,
     orientation: 'landscape',
@@ -130,6 +143,7 @@ export const PRESET_FIELDS: Record<TemplatePresetId, FieldKey[]> = {
     'qrCode',
   ],
   sadat: ['arabicName', 'periodFrom', 'periodTo', 'date', 'certNumber'],
+  'sadat-quality': ['arabicName', 'periodFrom', 'periodTo', 'date', 'certNumber'],
 };
 
 const SADAT_BASE_FIELDS = {
@@ -367,10 +381,59 @@ export const SADAT_CALIBRATION: CalibrationSettings = {
   },
 };
 
+/**
+ * Pixel-measured coordinates for Sadat Academy Total Quality Management
+ * Diploma Certificate (3437x2409 Landscape).
+ */
+export const SADAT_QUALITY_CALIBRATION: CalibrationSettings = {
+  ...SADAT_CALIBRATION,
+  arabicName: {
+    x: 50.0,
+    y: 43.2,
+    fontSize: 2.6,
+    color: '#1C1E21',
+    align: 'center',
+    fontWeight: 800,
+  },
+  periodFrom: {
+    x: 59.1,
+    y: 58.1,
+    fontSize: 2.05,
+    color: '#1C1E21',
+    align: 'center',
+    fontWeight: 700,
+  },
+  periodTo: {
+    x: 42.9,
+    y: 58.1,
+    fontSize: 2.05,
+    color: '#1C1E21',
+    align: 'center',
+    fontWeight: 700,
+  },
+  date: {
+    x: 77.7,
+    y: 82.4,
+    fontSize: 1.55,
+    color: '#1C1E21',
+    align: 'right',
+    fontWeight: 700,
+  },
+  certNumber: {
+    x: 19.1,
+    y: 18.2,
+    fontSize: 2.3,
+    color: '#3A3E44',
+    align: 'center',
+    fontWeight: 500,
+  },
+};
+
 export const PRESET_DEFAULT_CALIBRATION: Record<TemplatePresetId, CalibrationSettings> = {
   egcpr: DEFAULT_CALIBRATION,
   'aha-bls': AHA_BLS_CALIBRATION,
   sadat: SADAT_CALIBRATION,
+  'sadat-quality': SADAT_QUALITY_CALIBRATION,
 };
 
 /**
@@ -426,8 +489,10 @@ export const STORAGE_KEYS = {
   CALIBRATION: 'certcraft_calibration_v5',
   CALIBRATION_AHA: 'certcraft_calibration_aha_v1',
   CALIBRATION_SADAT: 'certcraft_calibration_sadat_v3',
+  CALIBRATION_SADAT_QUALITY: 'certcraft_calibration_sadat_quality_v1',
   ENHANCEMENT: 'certcraft_enhancement_v1',
   SERIAL_ENABLED: 'certcraft_serial_enabled_v1',
   SERIAL_COUNTER: 'certcraft_serial_counter_v1',
   SADAT_CERT_COUNTER: 'certcraft_sadat_cert_counter_v1',
+  SADAT_QUALITY_CERT_COUNTER: 'certcraft_sadat_quality_cert_counter_v1',
 };

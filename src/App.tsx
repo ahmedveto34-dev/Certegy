@@ -53,7 +53,7 @@ type EntryMode = 'single' | 'batch';
 function loadSavedPresetId(): TemplatePresetId {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.ACTIVE_PRESET);
-    if (raw === 'aha-bls' || raw === 'sadat') return raw;
+    if (raw === 'aha-bls' || raw === 'sadat' || raw === 'sadat-quality') return raw;
     return 'egcpr';
   } catch {
     return 'egcpr';
@@ -67,7 +67,9 @@ function loadSavedCalibration(presetId: TemplatePresetId): CalibrationSettings {
       ? STORAGE_KEYS.CALIBRATION_AHA
       : presetId === 'sadat'
         ? STORAGE_KEYS.CALIBRATION_SADAT
-        : STORAGE_KEYS.CALIBRATION;
+        : presetId === 'sadat-quality'
+          ? STORAGE_KEYS.CALIBRATION_SADAT_QUALITY
+          : STORAGE_KEYS.CALIBRATION;
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return defaults;
@@ -108,6 +110,16 @@ function loadSavedSadatCertCounter(): number {
     return Number.isFinite(n) && n > 0 ? n : 19844;
   } catch {
     return 19844;
+  }
+}
+
+function loadSavedSadatQualityCertCounter(): number {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SADAT_QUALITY_CERT_COUNTER);
+    const n = raw ? parseInt(raw, 10) : 25523;
+    return Number.isFinite(n) && n > 0 ? n : 25523;
+  } catch {
+    return 25523;
   }
 }
 
@@ -201,6 +213,9 @@ export default function App() {
   const [sadatCertCounter, setSadatCertCounter] = useState<number>(
     loadSavedSadatCertCounter
   );
+  const [sadatQualityCertCounter, setSadatQualityCertCounter] = useState<number>(
+    loadSavedSadatQualityCertCounter
+  );
   const [includeSerial, setIncludeSerial] = useState<boolean>(loadSavedSerialEnabled);
   const [singleRecord, setSingleRecord] = useState<CertificateRecord>(() => {
     const initialPreset = loadSavedPresetId();
@@ -208,7 +223,7 @@ export default function App() {
     const initialDate =
       initialPreset === 'aha-bls'
         ? formatAhaDate(today)
-        : initialPreset === 'sadat'
+        : initialPreset === 'sadat' || initialPreset === 'sadat-quality'
           ? formatSadatDate(today)
           : '4 October 2026';
     return {
@@ -218,18 +233,25 @@ export default function App() {
           ? 'AHMED WAHEED SHAABAN'
           : 'Mohamed Farghaly Amin',
       arabicName:
-        initialPreset === 'sadat'
-          ? 'أحمد وحيد شعبان شريف'
-          : 'محمد فرغلي أمين',
+        initialPreset === 'sadat-quality'
+          ? 'عبدالمحسن مصطفى عبدالمحسن محمد'
+          : initialPreset === 'sadat'
+            ? 'أحمد وحيد شعبان شريف'
+            : 'محمد فرغلي أمين',
       date: initialDate,
       serial: formatSerialNumber(loadSavedSerialCounter()),
       expirationDate: computeAhaExpirationDate(initialDate),
       instructorName: 'Sally Saad Shaaban',
       instructorId: generateInstructorId(),
       ecardCode: generateEcardCode(),
-      periodFrom: '٢٠٢٥/٨/١٥',
-      periodTo: '٢٠٢٦/١/١٥',
-      certNumber: formatSadatCertNumber(loadSavedSadatCertCounter()),
+      honorificTitle: 'الاستاذ',
+      periodFrom: initialPreset === 'sadat-quality' ? '٢٠٢٥/١٠/٣٠' : '٢٠٢٥/٨/١٥',
+      periodTo: initialPreset === 'sadat-quality' ? '٢٠٢٦/١٠/٢٩' : '٢٠٢٦/١/١٥',
+      certNumber: formatSadatCertNumber(
+        initialPreset === 'sadat-quality'
+          ? loadSavedSadatQualityCertCounter()
+          : loadSavedSadatCertCounter()
+      ),
     };
   });
 
@@ -245,14 +267,16 @@ export default function App() {
     egcpr: loadSavedCalibration('egcpr'),
     'aha-bls': loadSavedCalibration('aha-bls'),
     sadat: loadSavedCalibration('sadat'),
+    'sadat-quality': loadSavedCalibration('sadat-quality'),
   }));
   const calibration = calibrationsByPreset[activePreset];
 
   const [enhancement, setEnhancement] = useState<ImageEnhancement>(loadSavedEnhancement);
   const [calibrationOpen, setCalibrationOpen] = useState<boolean>(false);
-  const [activeField, setActiveField] = useState<FieldKey>(() =>
-    loadSavedPresetId() === 'sadat' ? 'arabicName' : 'englishName'
-  );
+  const [activeField, setActiveField] = useState<FieldKey>(() => {
+    const p = loadSavedPresetId();
+    return p === 'sadat' || p === 'sadat-quality' ? 'arabicName' : 'englishName';
+  });
   const [showGuides, setShowGuides] = useState<boolean>(false);
 
   // Export & certificate creation states
@@ -392,6 +416,10 @@ export default function App() {
         STORAGE_KEYS.CALIBRATION_SADAT,
         JSON.stringify(calibrationsByPreset.sadat)
       );
+      localStorage.setItem(
+        STORAGE_KEYS.CALIBRATION_SADAT_QUALITY,
+        JSON.stringify(calibrationsByPreset['sadat-quality'])
+      );
       localStorage.setItem(STORAGE_KEYS.ENHANCEMENT, JSON.stringify(enhancement));
     } catch {
       // Ignore quota errors
@@ -407,10 +435,14 @@ export default function App() {
         STORAGE_KEYS.SADAT_CERT_COUNTER,
         String(sadatCertCounter)
       );
+      localStorage.setItem(
+        STORAGE_KEYS.SADAT_QUALITY_CERT_COUNTER,
+        String(sadatQualityCertCounter)
+      );
     } catch {
       // Ignore storage errors
     }
-  }, [includeSerial, serialCounter, sadatCertCounter]);
+  }, [includeSerial, serialCounter, sadatCertCounter, sadatQualityCertCounter]);
 
   const activeRecord: CertificateRecord =
     mode === 'batch' && batchRecords.length > 0
@@ -420,9 +452,10 @@ export default function App() {
   const handleSelectPreset = useCallback(
     async (presetId: TemplatePresetId) => {
       const preset = BUILT_IN_PRESETS[presetId];
+      const isSadatTarget = presetId === 'sadat' || presetId === 'sadat-quality';
       setTemplateError(null);
       setCertificateGenerated(false);
-      setActiveField(presetId === 'sadat' ? 'arabicName' : 'englishName');
+      setActiveField(isSadatTarget ? 'arabicName' : 'englishName');
       setActivePreset(presetId);
 
       // Reformat active date smoothly to match the chosen template's native date style
@@ -431,19 +464,25 @@ export default function App() {
         const nextDate =
           presetId === 'aha-bls'
             ? formatAhaDate(parsed)
-            : presetId === 'sadat'
+            : isSadatTarget
               ? formatSadatDate(parsed)
               : formatEgCprDate(parsed);
+        const nextCertNo =
+          presetId === 'sadat-quality'
+            ? formatSadatCertNumber(sadatQualityCertCounter)
+            : presetId === 'sadat'
+              ? formatSadatCertNumber(sadatCertCounter)
+              : prev.certNumber;
         return {
           ...prev,
           date: nextDate,
           expirationDate: computeAhaExpirationDate(nextDate) || prev.expirationDate,
           instructorId: prev.instructorId.trim() || generateInstructorId(),
           ecardCode: prev.ecardCode.trim() || generateEcardCode(),
-          certNumber:
-            prev.certNumber.trim() || formatSadatCertNumber(sadatCertCounter),
-          periodFrom: prev.periodFrom.trim() || '٢٠٢٥/٨/١٥',
-          periodTo: prev.periodTo.trim() || '٢٠٢٦/١/١٥',
+          honorificTitle: prev.honorificTitle.trim() || 'الاستاذ',
+          certNumber: nextCertNo,
+          periodFrom: prev.periodFrom.trim() || '٢٠٢٥/١٠/٣٠',
+          periodTo: prev.periodTo.trim() || '٢٠٢٦/١٠/٢٩',
         };
       });
 
@@ -462,7 +501,7 @@ export default function App() {
         setTemplateError(`Could not load ${preset.shortName} template.`);
       }
     },
-    [sadatCertCounter]
+    [sadatCertCounter, sadatQualityCertCounter]
   );
 
   const handleUploadTemplate = useCallback(
@@ -551,12 +590,20 @@ export default function App() {
 
   const handleIncrementSadatCertNumber = useCallback(() => {
     setCertificateGenerated(false);
+    if (activePreset === 'sadat-quality') {
+      setSadatQualityCertCounter((prev) => {
+        const next = prev + 1;
+        setSingleRecord((r) => ({ ...r, certNumber: formatSadatCertNumber(next) }));
+        return next;
+      });
+      return;
+    }
     setSadatCertCounter((prev) => {
       const next = prev + 1;
       setSingleRecord((r) => ({ ...r, certNumber: formatSadatCertNumber(next) }));
       return next;
     });
-  }, []);
+  }, [activePreset]);
 
   const handleRegenerateInstructorId = useCallback(() => {
     setCertificateGenerated(false);
@@ -602,6 +649,16 @@ export default function App() {
         ecardCode: generateEcardCode(),
         instructorId: r.instructorId.trim() || generateInstructorId(),
       }));
+    } else if (activePreset === 'sadat-quality') {
+      setSadatQualityCertCounter((prev) => {
+        const next = prev + 1;
+        setSingleRecord((r) => ({
+          ...r,
+          arabicName: '',
+          certNumber: formatSadatCertNumber(next),
+        }));
+        return next;
+      });
     } else if (activePreset === 'sadat') {
       // Auto-increment the 6-digit top certificate number for every new Sadat certificate,
       // while preserving Period From/To and Issue Date for fast sequential issuing
@@ -650,18 +707,23 @@ export default function App() {
           singleRecord.date ||
           (activePreset === 'aha-bls'
             ? formatAhaDate(new Date())
-            : activePreset === 'sadat'
+            : activePreset === 'sadat' || activePreset === 'sadat-quality'
               ? formatSadatDate(new Date())
               : '4 October 2026');
+        const activeSadatCounter =
+          activePreset === 'sadat-quality'
+            ? sadatQualityCertCounter
+            : sadatCertCounter;
         const parsed = await parseBatchSpreadsheet(
           file,
           fallbackDate,
           serialCounter,
           singleRecord.instructorName || 'Sally Saad Shaaban',
           singleRecord.instructorId,
-          sadatCertCounter,
-          singleRecord.periodFrom || '٢٠٢٥/٨/١٥',
-          singleRecord.periodTo || '٢٠٢٦/١/١٥'
+          activeSadatCounter,
+          singleRecord.periodFrom || '٢٠٢٥/١٠/٣٠',
+          singleRecord.periodTo || '٢٠٢٦/١٠/٢٩',
+          singleRecord.honorificTitle || 'الاستاذ'
         );
         setBatchRecords(parsed);
         setSelectedBatchIdx(0);
@@ -678,8 +740,10 @@ export default function App() {
       singleRecord.instructorId,
       singleRecord.periodFrom,
       singleRecord.periodTo,
+      singleRecord.honorificTitle,
       serialCounter,
       sadatCertCounter,
+      sadatQualityCertCounter,
     ]
   );
 
@@ -877,32 +941,37 @@ export default function App() {
                   اختر القالب الجاهز
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(['egcpr', 'aha-bls', 'sadat'] as TemplatePresetId[]).map(
-                  (presetKey) => {
-                    const preset = BUILT_IN_PRESETS[presetKey];
-                    const selected = activePreset === presetKey;
-                    return (
-                      <button
-                        key={presetKey}
-                        type="button"
-                        onClick={() => handleSelectPreset(presetKey)}
-                        className={`flex flex-col items-start rounded-lg border px-2 py-2 text-left transition-colors cursor-pointer ${
-                          selected
-                            ? 'border-[#D4AF6A] bg-[#1E2738] text-[#F3DFAF]'
-                            : 'border-[#222B3A] bg-[#0E131B] text-slate-400 hover:border-[#34435C] hover:text-slate-200'
-                        }`}
-                      >
-                        <span className="w-full truncate text-[11px] font-semibold">
-                          {preset.shortName}
-                        </span>
-                        <span className="font-arabic w-full truncate text-[10px] opacity-80">
-                          {preset.arabicName}
-                        </span>
-                      </button>
-                    );
-                  }
-                )}
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    'egcpr',
+                    'aha-bls',
+                    'sadat',
+                    'sadat-quality',
+                  ] as TemplatePresetId[]
+                ).map((presetKey) => {
+                  const preset = BUILT_IN_PRESETS[presetKey];
+                  const selected = activePreset === presetKey;
+                  return (
+                    <button
+                      key={presetKey}
+                      type="button"
+                      onClick={() => handleSelectPreset(presetKey)}
+                      className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                        selected
+                          ? 'border-[#D4AF6A] bg-[#1E2738] text-[#F3DFAF]'
+                          : 'border-[#222B3A] bg-[#0E131B] text-slate-400 hover:border-[#34435C] hover:text-slate-200'
+                      }`}
+                    >
+                      <span className="w-full truncate text-[11px] font-semibold">
+                        {preset.shortName}
+                      </span>
+                      <span className="font-arabic w-full truncate text-[10.5px] opacity-85">
+                        {preset.arabicName}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

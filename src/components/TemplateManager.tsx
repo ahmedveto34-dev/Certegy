@@ -24,7 +24,12 @@ interface TemplateManagerProps {
   errorMessage?: string | null;
 }
 
-const PRESET_LIST: TemplatePresetId[] = ['egcpr', 'aha-bls', 'sadat'];
+const PRESET_LIST: TemplatePresetId[] = [
+  'egcpr',
+  'aha-bls',
+  'sadat',
+  'sadat-quality',
+];
 
 export const TemplateManager: React.FC<TemplateManagerProps> = ({
   template,
@@ -79,7 +84,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       {isOpen && (
         <div className="space-y-3 border-t border-[#1D2533] px-5 pb-4 pt-3">
           {/* Ready-Made Built-In Templates */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {PRESET_LIST.map((presetKey) => {
               const preset = BUILT_IN_PRESETS[presetKey];
               const isSelected = activePreset === presetKey && template.isDefault;

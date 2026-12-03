@@ -65,6 +65,7 @@ function parseVerifyRecordFromUrl(): CertificateRecord | null {
     instructorName,
     instructorId,
     ecardCode,
+    honorificTitle: '',
     periodFrom: '',
     periodTo: '',
     certNumber: '',
