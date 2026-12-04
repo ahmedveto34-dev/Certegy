@@ -84,9 +84,9 @@ export const DEFAULT_TEMPLATE_URL =
 
 export const AHA_BLS_TEMPLATE_URL = '/assets/aha-bls-template-hd.jpg';
 
-export const SADAT_TEMPLATE_URL = '/assets/sadat-template-hd.jpg?v=7';
+export const SADAT_TEMPLATE_URL = '/assets/sadat-template-hd.jpg?v=8';
 
-export const SADAT_QUALITY_TEMPLATE_URL = '/assets/sadat-quality-template-hd.jpg?v=1';
+export const SADAT_QUALITY_TEMPLATE_URL = '/assets/sadat-quality-template-hd.jpg?v=3';
 
 export const BUILT_IN_PRESETS: Record<TemplatePresetId, BuiltInTemplatePreset> = {
   egcpr: {
@@ -390,31 +390,31 @@ export const SADAT_QUALITY_CALIBRATION: CalibrationSettings = {
   arabicName: {
     x: 50.0,
     y: 43.2,
-    fontSize: 2.6,
+    fontSize: 2.85,
     color: '#1C1E21',
     align: 'center',
-    fontWeight: 800,
+    fontWeight: 700,
   },
   periodFrom: {
-    x: 59.1,
+    x: 59.5,
     y: 58.1,
-    fontSize: 2.05,
+    fontSize: 2.2,
     color: '#1C1E21',
     align: 'center',
     fontWeight: 700,
   },
   periodTo: {
-    x: 42.9,
+    x: 42.8,
     y: 58.1,
-    fontSize: 2.05,
+    fontSize: 2.2,
     color: '#1C1E21',
     align: 'center',
     fontWeight: 700,
   },
   date: {
-    x: 77.7,
+    x: 78.0,
     y: 82.4,
-    fontSize: 1.55,
+    fontSize: 1.65,
     color: '#1C1E21',
     align: 'right',
     fontWeight: 700,
@@ -422,10 +422,10 @@ export const SADAT_QUALITY_CALIBRATION: CalibrationSettings = {
   certNumber: {
     x: 19.1,
     y: 18.2,
-    fontSize: 2.3,
-    color: '#3A3E44',
+    fontSize: 2.35,
+    color: '#4B5056',
     align: 'center',
-    fontWeight: 500,
+    fontWeight: 400,
   },
 };
 
@@ -489,7 +489,7 @@ export const STORAGE_KEYS = {
   CALIBRATION: 'certcraft_calibration_v5',
   CALIBRATION_AHA: 'certcraft_calibration_aha_v1',
   CALIBRATION_SADAT: 'certcraft_calibration_sadat_v3',
-  CALIBRATION_SADAT_QUALITY: 'certcraft_calibration_sadat_quality_v1',
+  CALIBRATION_SADAT_QUALITY: 'certcraft_calibration_sadat_quality_v2',
   ENHANCEMENT: 'certcraft_enhancement_v1',
   SERIAL_ENABLED: 'certcraft_serial_enabled_v1',
   SERIAL_COUNTER: 'certcraft_serial_counter_v1',

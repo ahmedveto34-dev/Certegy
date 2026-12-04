@@ -458,7 +458,7 @@ export function renderCertificateToCanvas(
     const sadatArabicFont = '"Cairo", sans-serif';
     const sadatDateFont =
       '"Noto Naskh Arabic", "Amiri", "Simplified Arabic", "Traditional Arabic", serif';
-    const sadatNumberFont = '"JetBrains Mono", "Inter", monospace';
+    const sadatNumberFont = '"Inter", Arial, Helvetica, sans-serif';
     drawField('arabicName', record.arabicName, sadatArabicFont, true);
     // Keep LTR direction on YYYY/M/D Arabic-Indic dates so year stays left and day stays right
     drawField(
@@ -481,8 +481,9 @@ export function renderCertificateToCanvas(
       false
     );
   } else if (options.presetId === 'sadat-quality') {
-    const qualityFont = '"Cairo", sans-serif';
-    const sadatNumberFont = '"JetBrains Mono", "Inter", monospace';
+    const qualityFont =
+      '"Noto Naskh Arabic", Arial, "Simplified Arabic", "Amiri", serif';
+    const qualityNumberFont = '"Inter", Arial, Helvetica, sans-serif';
     const title = record.honorificTitle.trim();
     const name = record.arabicName.trim();
     const fullLine = title && name ? `${title} / ${name}` : name || title;
@@ -503,7 +504,7 @@ export function renderCertificateToCanvas(
     drawField(
       'certNumber',
       toAsciiDigits(record.certNumber),
-      sadatNumberFont,
+      qualityNumberFont,
       false
     );
   } else {
