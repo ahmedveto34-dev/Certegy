@@ -84,9 +84,9 @@ export const DEFAULT_TEMPLATE_URL =
 
 export const AHA_BLS_TEMPLATE_URL = '/assets/aha-bls-template-hd.jpg';
 
-export const SADAT_TEMPLATE_URL = '/assets/sadat-template-hd.jpg?v=9';
+export const SADAT_TEMPLATE_URL = '/assets/sadat-template-hd.jpg?v=10';
 
-export const SADAT_QUALITY_TEMPLATE_URL = '/assets/sadat-quality-template-hd.jpg?v=5';
+export const SADAT_QUALITY_TEMPLATE_URL = '/assets/sadat-quality-template-hd.jpg?v=7';
 
 export const BUILT_IN_PRESETS: Record<TemplatePresetId, BuiltInTemplatePreset> = {
   egcpr: {
@@ -340,7 +340,7 @@ export const AHA_BLS_CALIBRATION: CalibrationSettings = {
 export const SADAT_CALIBRATION: CalibrationSettings = {
   ...DEFAULT_CALIBRATION,
   arabicName: {
-    x: 59.1,
+    x: 59.7,
     y: 49.9,
     fontSize: 2.85,
     color: '#1C1E21',
@@ -488,7 +488,7 @@ export const STORAGE_KEYS = {
   TEMPLATE_NAME: 'certcraft_template_name_v2',
   CALIBRATION: 'certcraft_calibration_v5',
   CALIBRATION_AHA: 'certcraft_calibration_aha_v1',
-  CALIBRATION_SADAT: 'certcraft_calibration_sadat_v3',
+  CALIBRATION_SADAT: 'certcraft_calibration_sadat_v4',
   CALIBRATION_SADAT_QUALITY: 'certcraft_calibration_sadat_quality_v2',
   ENHANCEMENT: 'certcraft_enhancement_v1',
   SERIAL_ENABLED: 'certcraft_serial_enabled_v1',
