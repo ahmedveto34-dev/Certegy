@@ -1,6 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Archive,
+  ChevronLeft,
+  ChevronRight,
+  FileDown,
   FileSpreadsheet,
   Loader2,
   Search,
@@ -15,6 +18,7 @@ interface BatchModePanelProps {
   selectedIndex: number;
   includeSerial: boolean;
   isExportingZip: boolean;
+  isExportingPdf: boolean;
   zipProgress: { completed: number; total: number; label: string } | null;
   errorMessage: string | null;
   onUploadFile: (file: File) => Promise<void>;
@@ -24,6 +28,7 @@ interface BatchModePanelProps {
   onClearRecords: () => void;
   onToggleSerial: (enabled: boolean) => void;
   onExportAllZip: () => Promise<void>;
+  onExportAllPdf: () => Promise<void>;
 }
 
 export const BatchModePanel: React.FC<BatchModePanelProps> = ({
@@ -32,6 +37,7 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
   selectedIndex,
   includeSerial,
   isExportingZip,
+  isExportingPdf,
   zipProgress,
   errorMessage,
   onUploadFile,
@@ -41,10 +47,12 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
   onClearRecords,
   onToggleSerial,
   onExportAllZip,
+  onExportAllPdf,
 }) => {
   const isAha = presetId === 'aha-bls';
   const isSadatQuality = presetId === 'sadat-quality';
   const isSadat = presetId === 'sadat' || isSadatQuality;
+  const isBusyExport = isExportingZip || isExportingPdf;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [query, setQuery] = useState('');
@@ -109,16 +117,22 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
         >
           <Upload className="mb-2 h-5 w-5 text-[#D4AF6A]" />
           <p className="text-[13px] font-semibold text-slate-100">
-            Upload Excel or CSV
+            Upload Excel or CSV ·{' '}
+            <span className="font-arabic text-[#F3DFAF]">رفع شيت إكسيل</span>
           </p>
-          <p className="mt-1 text-[11px] text-slate-400">
+          <p
+            dir={!isAha && !isSadat ? 'rtl' : 'ltr'}
+            className={`mt-1 text-[11px] leading-relaxed text-slate-400 ${
+              !isAha && !isSadat ? 'font-arabic' : ''
+            }`}
+          >
             {isAha
               ? 'Columns: English_Name, Date_Completed, Instructor_Name (eCard & QR auto)'
               : isSadatQuality
                 ? 'Columns: Title, Arabic_Name, Period_From, Period_To, Issue_Date (Cert # auto)'
                 : isSadat
                   ? 'Columns: Arabic_Name, Period_From, Period_To, Issue_Date (Cert # auto)'
-                  : 'Columns: English_Name, Arabic_Name, Date, Serial'}
+                  : 'الأعمدة: الاسم بالعربي · الاسم بالانجليزي · تاريخ الحصول على الشهادة (يدعم العربية والإنجليزية)'}
           </p>
         </div>
 
@@ -128,19 +142,22 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
           className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#2B374B] bg-[#1A2230] px-3 py-2 text-[12px] font-medium text-slate-200 transition-colors hover:border-[#D4AF6A]/60 hover:bg-[#222C3E] whitespace-nowrap cursor-pointer"
         >
           <FileSpreadsheet className="h-3.5 w-3.5 text-[#D4AF6A]" />
-          <span>
+          <span className={!isAha && !isSadat ? 'font-arabic' : ''}>
             {isAha
               ? 'Download AHA Sample Excel'
               : isSadatQuality
                 ? 'Download Quality Sample Excel'
                 : isSadat
                   ? 'Download Sadat Sample Excel'
-                  : 'Download Sample Excel Template'}
+                  : 'تحميل نموذج شيت إكسيل EgCPR BLS'}
           </span>
         </button>
 
         {errorMessage && (
-          <p className="mt-2 text-[12px] font-medium text-rose-400">
+          <p
+            dir="rtl"
+            className="font-arabic mt-2 text-right text-[12px] font-medium text-rose-400"
+          >
             {errorMessage}
           </p>
         )}
@@ -173,17 +190,46 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
       {/* Loaded Records Preview Table */}
       {records.length > 0 ? (
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="font-mono-tabular text-[12px] font-semibold text-slate-200">
               {records.length} {records.length === 1 ? 'record' : 'records'} loaded
             </span>
-            <button
-              type="button"
-              onClick={onClearRecords}
-              className="text-[11px] font-medium text-slate-400 transition-colors hover:text-rose-400 cursor-pointer"
-            >
-              Clear list
-            </button>
+            <div className="flex items-center gap-1.5">
+              {records.length > 1 && (
+                <div className="flex items-center gap-0.5 rounded-md border border-[#253042] bg-[#161D29] p-0.5">
+                  <button
+                    type="button"
+                    disabled={selectedIndex <= 0}
+                    onClick={() => onSelectIndex(Math.max(0, selectedIndex - 1))}
+                    title="الشهادة السابقة"
+                    className="rounded p-0.5 text-slate-300 hover:bg-[#242F42] disabled:opacity-35 cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="px-1.5 font-mono-tabular text-[10.5px] text-[#E6CFA0]">
+                    {selectedIndex + 1}/{records.length}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={selectedIndex >= records.length - 1}
+                    onClick={() =>
+                      onSelectIndex(Math.min(records.length - 1, selectedIndex + 1))
+                    }
+                    title="الشهادة التالية"
+                    className="rounded p-0.5 text-slate-300 hover:bg-[#242F42] disabled:opacity-35 cursor-pointer"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={onClearRecords}
+                className="text-[11px] font-medium text-slate-400 transition-colors hover:text-rose-400 cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
           </div>
 
           {records.length > 5 && (
@@ -294,7 +340,7 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
           </div>
 
           {/* Export Progress */}
-          {isExportingZip && zipProgress && (
+          {isBusyExport && zipProgress && (
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="truncate text-slate-300">
@@ -317,34 +363,63 @@ export const BatchModePanel: React.FC<BatchModePanelProps> = ({
             </div>
           )}
 
-          {/* Generate All ZIP CTA */}
-          <button
-            type="button"
-            disabled={isExportingZip}
-            onClick={onExportAllZip}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#A61C24] px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#BE222B] disabled:opacity-60 whitespace-nowrap cursor-pointer"
-          >
-            {isExportingZip ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Generating ZIP...</span>
-              </>
-            ) : (
-              <>
-                <Archive className="h-4 w-4" />
-                <span>Generate All ({records.length} PNGs in ZIP)</span>
-              </>
-            )}
-          </button>
+          {/* Batch Export CTAs: ZIP of 300 DPI PNGs + Combined Multi-page Print PDF */}
+          <div className="space-y-2 pt-0.5">
+            <button
+              type="button"
+              disabled={isBusyExport}
+              onClick={onExportAllZip}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#A61C24] px-4 py-2.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#BE222B] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+            >
+              {isExportingZip ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span className="font-arabic">جاري إنشاء ملف ZIP...</span>
+                </>
+              ) : (
+                <>
+                  <Archive className="h-4 w-4" />
+                  <span>
+                    Generate All ({records.length} PNGs in ZIP)
+                  </span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={isBusyExport}
+              onClick={onExportAllPdf}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#D4AF6A]/55 bg-[#192130] px-4 py-2.5 text-[12.5px] font-semibold text-[#F3DFAF] transition-colors hover:border-[#D4AF6A] hover:bg-[#222D40] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+            >
+              {isExportingPdf ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span className="font-arabic">جاري تجهيز ملف PDF...</span>
+                </>
+              ) : (
+                <>
+                  <FileDown className="h-4 w-4 text-[#D4AF6A]" />
+                  <span className="font-arabic">
+                    تحميل الكل في ملف PDF واحد ({records.length} شهادة)
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       ) : (
-        <div className="rounded-lg border border-[#222B3A] bg-[#161D29] px-3.5 py-3.5 text-center">
-          <p className="text-[12px] font-medium text-slate-300">
-            No batch spreadsheet loaded yet
+        <div
+          dir="rtl"
+          className="rounded-lg border border-[#222B3A] bg-[#161D29] px-3.5 py-3.5 text-right"
+        >
+          <p className="font-arabic text-[12px] font-semibold text-slate-200">
+            لم يتم رفع شيت إكسيل بعد
           </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-            Download the sample Excel template, fill trainee names and dates, then
-            drop it above to export all certificates in one ZIP archive.
+          <p className="font-arabic mt-1 text-[11px] leading-relaxed text-slate-400">
+            حمّل نموذج الإكسيل الجاهز أو ارفع ملفك مباشرة (بأعمدة الاسم بالعربي، الاسم
+            بالانجليزي، وتاريخ الحصول على الشهادة) لاستخراج جميع الشهادات دفعة واحدة بصيغة
+            ZIP أو ملف PDF جاهز للطباعة.
           </p>
         </div>
       )}

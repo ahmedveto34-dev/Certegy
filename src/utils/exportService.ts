@@ -10,10 +10,14 @@ import {
 import {
   computeAhaExpirationDate,
   ensureCanvasFontsReady,
+  formatAhaDate,
+  formatEgCprDate,
   formatSadatCertNumber,
+  formatSadatDate,
   formatSerialNumber,
   generateEcardCode,
   generateInstructorId,
+  parseFlexibleDate,
   renderCertificateToCanvas,
   sanitizeFileName,
 } from './canvasRenderer';
@@ -296,44 +300,107 @@ export function downloadSampleExcelTemplate(presetId: TemplatePresetId): void {
 
   const sampleRows = [
     {
-      English_Name: 'Mohamed Farghaly Amin',
-      Arabic_Name: 'محمد فرغلي أمين',
-      Date: '4 October 2026',
-      Serial: 'CERT-2026-001',
+      'الاسم بالعربي': 'محمد فرغلي أمين',
+      'الاسم بالانجليزي': 'Mohamed Farghaly Amin',
+      'تاريخ الحصول على الشهادة': '4 October 2026',
     },
     {
-      English_Name: 'Sara Mahmoud Hassan',
-      Arabic_Name: 'سارة محمود حسن',
-      Date: '4 October 2026',
-      Serial: 'CERT-2026-002',
+      'الاسم بالعربي': 'سارة محمود حسن',
+      'الاسم بالانجليزي': 'Sara Mahmoud Hassan',
+      'تاريخ الحصول على الشهادة': '4 October 2026',
     },
     {
-      English_Name: 'Ahmed Tarek El-Sayed',
-      Arabic_Name: 'أحمد طارق السيد',
-      Date: '4 October 2026',
-      Serial: 'CERT-2026-003',
+      'الاسم بالعربي': 'أحمد طارق السيد',
+      'الاسم بالانجليزي': 'Ahmed Tarek El-Sayed',
+      'تاريخ الحصول على الشهادة': '4 October 2026',
     },
     {
-      English_Name: 'Nourhan Adel Mansour',
-      Arabic_Name: 'نورهان عادل منصور',
-      Date: '4 October 2026',
-      Serial: 'CERT-2026-004',
+      'الاسم بالعربي': 'نورهان عادل منصور',
+      'الاسم بالانجليزي': 'Nourhan Adel Mansour',
+      'تاريخ الحصول على الشهادة': '4 October 2026',
     },
   ];
 
   const worksheet = XLSX.utils.json_to_sheet(sampleRows, {
-    header: ['English_Name', 'Arabic_Name', 'Date', 'Serial'],
+    header: [
+      'الاسم بالعربي',
+      'الاسم بالانجليزي',
+      'تاريخ الحصول على الشهادة',
+    ],
   });
-  worksheet['!cols'] = [{ wch: 28 }, { wch: 24 }, { wch: 18 }, { wch: 16 }];
+  worksheet['!cols'] = [{ wch: 28 }, { wch: 30 }, { wch: 24 }];
+  worksheet['!views'] = [{ RTL: true }];
 
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Certificates');
-  XLSX.writeFile(workbook, 'Certificate_Batch_Template.xlsx');
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'EgCPR_BLS_Batch');
+  XLSX.writeFile(workbook, 'EgCPR_BLS_Batch_Template.xlsx');
+}
+
+function normalizeHeaderKey(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, '') // Strip Arabic diacritics
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+function formatCellAsDateString(
+  rawVal: unknown,
+  presetId: TemplatePresetId
+): string {
+  if (rawVal === null || rawVal === undefined || rawVal === '') return '';
+
+  const formatForPreset = (d: Date): string => {
+    if (presetId === 'aha-bls') return formatAhaDate(d);
+    if (presetId === 'sadat' || presetId === 'sadat-quality') {
+      return formatSadatDate(d);
+    }
+    return formatEgCprDate(d);
+  };
+
+  if (rawVal instanceof Date && !Number.isNaN(rawVal.getTime())) {
+    // Compensate for Excel UTC midnight rounding quirks (add 12h safe local noon if near midnight)
+    const localDate = new Date(
+      rawVal.getFullYear(),
+      rawVal.getMonth(),
+      rawVal.getDate()
+    );
+    return formatForPreset(localDate);
+  }
+
+  if (typeof rawVal === 'number' && rawVal > 20000 && rawVal < 80000) {
+    const parsedSerial = XLSX.SSF.parse_date_code(rawVal);
+    if (parsedSerial && parsedSerial.y && parsedSerial.m && parsedSerial.d) {
+      return formatForPreset(
+        new Date(parsedSerial.y, parsedSerial.m - 1, parsedSerial.d)
+      );
+    }
+  }
+
+  const text = String(rawVal).trim();
+  if (!text) return '';
+
+  // For Sadat presets, preserve user-entered Arabic/numeric YYYY/M/D directly
+  if (presetId === 'sadat' || presetId === 'sadat-quality') {
+    return text;
+  }
+
+  // For EgCPR / AHA, normalize numeric/ISO/slash/dot dates into clean English display format
+  const dotNormalized = text.replace(/\./g, '/');
+  const parsed = parseFlexibleDate(dotNormalized);
+  if (parsed) {
+    return formatForPreset(parsed);
+  }
+
+  return text;
 }
 
 /**
- * Parses an uploaded .xlsx or .csv file into normalized CertificateRecord rows.
- * For AHA BLS rows, auto-computes +2yr Expiration Date and auto-generates unique eCard Code / Instructor ID if blank.
+ * Parses an uploaded .xlsx, .xls, or .csv file into normalized CertificateRecord rows.
+ * Supports both Arabic and English headers (e.g. الاسم بالعربي، الاسم بالانجليزي، تاريخ الحصول على الشهادة),
+ * real Excel Date cells, and smart content-based auto-detection for custom column names.
  */
 export async function parseBatchSpreadsheet(
   file: File,
@@ -344,102 +411,261 @@ export async function parseBatchSpreadsheet(
   startingSadatCertCounter = 19844,
   fallbackPeriodFrom = '٢٠٢٥/٨/١٥',
   fallbackPeriodTo = '٢٠٢٦/١/١٥',
-  fallbackHonorificTitle = 'الاستاذ'
+  fallbackHonorificTitle = 'الاستاذ',
+  presetId: TemplatePresetId = 'egcpr'
 ): Promise<CertificateRecord[]> {
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array', codepage: 65001 });
+  const workbook = XLSX.read(buffer, {
+    type: 'array',
+    codepage: 65001,
+    cellDates: true,
+  });
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) {
-    throw new Error('The uploaded file contains no worksheets.');
+    throw new Error('الملف المرفوع لا يحتوي على أي ورقة عمل.');
   }
 
   const sheet = workbook.Sheets[firstSheetName];
   const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
     defval: '',
-    raw: false,
+    raw: true,
   });
 
   if (!rawRows.length) {
-    throw new Error('No trainee records were found in the uploaded file.');
+    throw new Error('لم يتم العثور على بيانات متدربين داخل ملف الإكسيل.');
   }
 
-  const normalizeKey = (s: string) =>
-    s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-
-  const pickColumn = (row: Record<string, unknown>, candidates: string[]): string => {
+  const pickRawColumn = (
+    row: Record<string, unknown>,
+    exactCandidates: string[],
+    fuzzyTokens: string[] = [],
+    excludeTokens: string[] = []
+  ): unknown => {
     const entries = Object.entries(row);
-    for (const candidate of candidates) {
-      const target = normalizeKey(candidate);
+
+    // 1. Exact normalized header match
+    for (const candidate of exactCandidates) {
+      const target = normalizeHeaderKey(candidate);
       for (const [key, val] of entries) {
-        if (normalizeKey(key) === target) {
-          return String(val ?? '').trim();
+        if (normalizeHeaderKey(key) === target) {
+          return val;
         }
       }
     }
+
+    // 2. Fuzzy substring match on normalized header
+    if (fuzzyTokens.length > 0) {
+      for (const token of fuzzyTokens) {
+        const normToken = normalizeHeaderKey(token);
+        for (const [key, val] of entries) {
+          const normKey = normalizeHeaderKey(key);
+          if (!normKey.includes(normToken)) continue;
+          const excluded = excludeTokens.some((ex) =>
+            normKey.includes(normalizeHeaderKey(ex))
+          );
+          if (!excluded) {
+            return val;
+          }
+        }
+      }
+    }
+
     return '';
   };
 
-  const sharedFallbackInstId = fallbackInstructorId.trim() || generateInstructorId();
+  const pickString = (
+    row: Record<string, unknown>,
+    exactCandidates: string[],
+    fuzzyTokens: string[] = [],
+    excludeTokens: string[] = []
+  ): string => {
+    const val = pickRawColumn(row, exactCandidates, fuzzyTokens, excludeTokens);
+    if (val instanceof Date) return formatCellAsDateString(val, presetId);
+    return String(val ?? '').trim();
+  };
+
+  const sharedFallbackInstId =
+    fallbackInstructorId.trim() || generateInstructorId();
   const records: CertificateRecord[] = [];
+
   rawRows.forEach((row, index) => {
-    const englishName = pickColumn(row, [
-      'English_Name',
-      'English Name',
-      'EnglishName',
-      'Name',
-      'Full Name',
-    ]);
-    const arabicName = pickColumn(row, [
-      'Arabic_Name',
-      'Arabic Name',
-      'ArabicName',
-      'الاسم',
-      'اسم المتدرب',
-    ]);
-    const date =
-      pickColumn(row, [
+    let englishName = pickString(
+      row,
+      [
+        'English_Name',
+        'English Name',
+        'EnglishName',
+        'English',
+        'Name_EN',
+        'Name EN',
+        'الاسم بالانجليزي',
+        'الاسم بالإنجليزي',
+        'الاسم بالانجليزية',
+        'الاسم بالإنجليزية',
+        'الاسم انجليزي',
+        'الاسم إنجليزي',
+        'الاسم باللغة الانجليزية',
+        'الاسم باللغة الإنجليزية',
+        'الاسم بالانجلش',
+        'اسم المتدرب بالانجليزي',
+        'اسم المتدرب بالإنجليزي',
+        'اسم المتدرب بالانجليزية',
+        'انجليزي',
+        'إنجليزي',
+        'Full Name',
+        'Name',
+      ],
+      ['انجليز', 'انجلش', 'english'],
+      ['مدرب', 'instructor', 'تاريخ', 'date', 'عربي', 'arabic']
+    );
+
+    let arabicName = pickString(
+      row,
+      [
+        'Arabic_Name',
+        'Arabic Name',
+        'ArabicName',
+        'Arabic',
+        'Name_AR',
+        'Name AR',
+        'الاسم بالعربي',
+        'الاسم بالعربية',
+        'الاسم عربي',
+        'الاسم باللغة العربية',
+        'اسم المتدرب بالعربي',
+        'اسم المتدرب بالعربية',
+        'الاسم الثلاثي',
+        'الاسم الرباعي',
+        'اسم المتدرب',
+        'الاسم',
+        'عربي',
+      ],
+      ['عربي', 'arabic'],
+      ['انجليز', 'انجلش', 'english', 'مدرب', 'instructor', 'تاريخ', 'date']
+    );
+
+    let rawDateVal = pickRawColumn(
+      row,
+      [
+        'تاريخ الحصول على الشهادة',
+        'تاريخ الحصول علي الشهادة',
+        'تاريخ الحصول على الشهاده',
+        'تاريخ الحصول علي الشهاده',
+        'تاريخ الشهادة',
+        'تاريخ الشهاده',
+        'تاريخ الحصول',
+        'تاريخ الإصدار',
+        'تاريخ الاصدار',
+        'تاريخ الصدور',
+        'تاريخ الدورة',
+        'تاريخ التدريب',
+        'التاريخ',
+        'تاريخ',
         'Date_Completed',
         'Date Completed',
+        'Certificate_Date',
+        'Certificate Date',
         'Issue_Date',
         'Issue Date',
         'Date',
-        'Certificate_Date',
-        'تاريخ الصدور',
-        'التاريخ',
-      ]) || fallbackDate;
-    const serial =
-      pickColumn(row, ['Serial', 'Serial_Number', 'Serial Number', 'ID']) ||
-      formatSerialNumber(startingSerialCounter + index);
+      ],
+      ['تاريخ', 'date'],
+      ['انتهاء', 'expir', 'بداية', 'نهاية', 'فترة', 'from', 'to']
+    );
 
+    // 3. Smart content-based fallback for custom/headerless sheets (e.g., 3 unnamed columns)
+    if (!englishName && !arabicName) {
+      const vals = Object.values(row);
+      for (const v of vals) {
+        if (v instanceof Date && !rawDateVal) {
+          rawDateVal = v;
+          continue;
+        }
+        const s = String(v ?? '').trim();
+        if (!s) continue;
+        if (!rawDateVal && parseFlexibleDate(s.replace(/\./g, '/'))) {
+          rawDateVal = v;
+          continue;
+        }
+        if (!arabicName && /[\u0600-\u06FF]/.test(s)) {
+          arabicName = s;
+        } else if (!englishName && /[A-Za-z]{2,}/.test(s)) {
+          englishName = s;
+        }
+      }
+    }
+
+    const formattedDate =
+      formatCellAsDateString(rawDateVal, presetId) || fallbackDate;
+
+    const serial =
+      pickString(row, [
+        'Serial',
+        'Serial_Number',
+        'Serial Number',
+        'الرقم المسلسل',
+        'مسلسل',
+        'ID',
+      ]) || formatSerialNumber(startingSerialCounter + index);
+
+    const rawExpVal = pickRawColumn(row, [
+      'Expiration_Date',
+      'Expiration Date',
+      'Expires',
+      'تاريخ الانتهاء',
+    ]);
     const expirationDate =
-      pickColumn(row, ['Expiration_Date', 'Expiration Date', 'Expires']) ||
-      computeAhaExpirationDate(date);
+      formatCellAsDateString(rawExpVal, 'aha-bls') ||
+      computeAhaExpirationDate(formattedDate);
+
     const instructorName =
-      pickColumn(row, ['Instructor_Name', 'Instructor Name', 'Instructor']) ||
-      fallbackInstructorName;
+      pickString(row, [
+        'Instructor_Name',
+        'Instructor Name',
+        'Instructor',
+        'اسم المدرب',
+        'المدرب',
+      ]) || fallbackInstructorName;
     const instructorId =
-      pickColumn(row, ['Instructor_ID', 'Instructor ID', 'InstructorId']) ||
+      pickString(row, ['Instructor_ID', 'Instructor ID', 'InstructorId']) ||
       sharedFallbackInstId;
     const ecardCode =
-      pickColumn(row, ['eCard_Code', 'eCard Code', 'eCardCode', 'eCard']) ||
+      pickString(row, ['eCard_Code', 'eCard Code', 'eCardCode', 'eCard']) ||
       generateEcardCode();
 
     const honorificTitle =
-      pickColumn(row, [
+      pickString(row, [
         'Title',
         'Honorific_Title',
         'Honorific Title',
         'Prefix',
         'اللقب',
       ]) || fallbackHonorificTitle;
+
+    const rawPeriodFrom = pickRawColumn(row, [
+      'Period_From',
+      'Period From',
+      'From',
+      'الفترة من',
+      'من',
+    ]);
     const periodFrom =
-      pickColumn(row, ['Period_From', 'Period From', 'From', 'الفترة من', 'من']) ||
-      fallbackPeriodFrom;
+      formatCellAsDateString(rawPeriodFrom, 'sadat') || fallbackPeriodFrom;
+
+    const rawPeriodTo = pickRawColumn(row, [
+      'Period_To',
+      'Period To',
+      'To',
+      'الفترة إلى',
+      'الفترة الى',
+      'إلى',
+      'الى',
+    ]);
     const periodTo =
-      pickColumn(row, ['Period_To', 'Period To', 'To', 'الفترة إلى', 'الفترة الى', 'إلى', 'الى']) ||
-      fallbackPeriodTo;
+      formatCellAsDateString(rawPeriodTo, 'sadat') || fallbackPeriodTo;
+
     const certNumber =
-      pickColumn(row, [
+      pickString(row, [
         'Cert_Number',
         'Cert Number',
         'Certificate_Number',
@@ -452,7 +678,7 @@ export async function parseBatchSpreadsheet(
         id: `row-${index + 1}-${Date.now()}`,
         englishName,
         arabicName,
-        date,
+        date: formattedDate,
         serial,
         expirationDate,
         instructorName,
@@ -468,7 +694,7 @@ export async function parseBatchSpreadsheet(
 
   if (!records.length) {
     throw new Error(
-      'Could not find valid rows. Ensure columns include English_Name or Arabic_Name.'
+      'لم يتم العثور على صفوف صالحة. تأكد من وجود عمود «الاسم بالعربي» أو «الاسم بالانجليزي» (أو Arabic_Name / English_Name).'
     );
   }
 
@@ -476,8 +702,8 @@ export async function parseBatchSpreadsheet(
 }
 
 /**
- * Renders every certificate in the batch at full native resolution
- * and packages them into a single ZIP file named by each trainee's English Name.
+ * Renders every certificate in the batch at full 300 DPI print resolution
+ * and packages them into a single ZIP archive of PNG images.
  */
 export async function exportBatchZip(
   templateImg: HTMLImageElement,
@@ -493,6 +719,7 @@ export async function exportBatchZip(
   const zip = new JSZip();
   const offscreen = document.createElement('canvas');
   const usedNames = new Map<string, number>();
+  const targetWidth = getPrintTargetWidth(templateImg);
 
   for (let i = 0; i < records.length; i++) {
     const rec = records[i];
@@ -505,6 +732,7 @@ export async function exportBatchZip(
       activeField: null,
       includeSerial,
       enhancement,
+      targetWidth,
     });
 
     const blob = await new Promise<Blob>((resolve, reject) => {
@@ -526,12 +754,12 @@ export async function exportBatchZip(
     zip.file(uniqueFileName, blob);
 
     // Yield briefly to keep progress UI responsive on large batches
-    if (i % 3 === 2) {
+    if (i % 2 === 1) {
       await new Promise((r) => setTimeout(r, 0));
     }
   }
 
-  onProgress?.(records.length, records.length, 'Compressing ZIP archive...');
+  onProgress?.(records.length, records.length, 'جاري ضغط ملف ZIP...');
   const zipBlob = await zip.generateAsync({ type: 'blob' });
   const stamp = new Date().toISOString().slice(0, 10);
   const prefix =
@@ -541,6 +769,76 @@ export async function exportBatchZip(
         ? 'Sadat_Quality_Certificates'
         : presetId === 'sadat'
           ? 'Sadat_Academy_Certificates'
-          : 'EgCPR_Certificates';
+          : 'EgCPR_BLS_Certificates';
   triggerBlobDownload(zipBlob, `${prefix}_${stamp}.zip`);
+}
+
+/**
+ * Renders every certificate in the batch into a single multi-page print-ready A4 PDF
+ * so the user can print the entire group of certificates in one click.
+ */
+export async function exportBatchPdf(
+  templateImg: HTMLImageElement,
+  records: CertificateRecord[],
+  calibration: CalibrationSettings,
+  presetId: TemplatePresetId,
+  includeSerial: boolean,
+  onProgress?: (completed: number, total: number, currentName: string) => void,
+  enhancement?: ImageEnhancement
+): Promise<void> {
+  await ensureCanvasFontsReady();
+
+  const offscreen = document.createElement('canvas');
+  const natW = templateImg.naturalWidth || templateImg.width;
+  const natH = templateImg.naturalHeight || templateImg.height;
+  const isLandscape = natW >= natH;
+  const pageWidthMm = isLandscape ? 297 : 210;
+  const pageHeightMm = Number((pageWidthMm * (natH / natW)).toFixed(2));
+  // Crisp high-res width balanced for multi-page PDF file size
+  const targetWidth = isLandscape ? 2480 : 1800;
+
+  const pdf = new jsPDF({
+    orientation: isLandscape ? 'landscape' : 'portrait',
+    unit: 'mm',
+    format: [pageWidthMm, pageHeightMm],
+    compress: true,
+  });
+
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i];
+    const displayName = rec.englishName || rec.arabicName || `Certificate_${i + 1}`;
+    onProgress?.(i, records.length, displayName);
+
+    renderCertificateToCanvas(offscreen, templateImg, rec, calibration, {
+      presetId,
+      showGuides: false,
+      activeField: null,
+      includeSerial,
+      enhancement,
+      targetWidth,
+    });
+
+    const imgData = offscreen.toDataURL('image/jpeg', 0.94);
+    if (i > 0) {
+      pdf.addPage([pageWidthMm, pageHeightMm], isLandscape ? 'landscape' : 'portrait');
+    }
+    pdf.addImage(imgData, 'JPEG', 0, 0, pageWidthMm, pageHeightMm, undefined, 'FAST');
+
+    if (i % 2 === 1) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  onProgress?.(records.length, records.length, 'جاري تجهيز ملف PDF...');
+  const pdfBlob = pdf.output('blob');
+  const stamp = new Date().toISOString().slice(0, 10);
+  const prefix =
+    presetId === 'aha-bls'
+      ? 'AHA_BLS_Certificates'
+      : presetId === 'sadat-quality'
+        ? 'Sadat_Quality_Certificates'
+        : presetId === 'sadat'
+          ? 'Sadat_Academy_Certificates'
+          : 'EgCPR_BLS_Certificates';
+  triggerBlobDownload(pdfBlob, `${prefix}_${stamp}.pdf`);
 }

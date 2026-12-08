@@ -47,7 +47,7 @@ interface SingleModePanelProps {
   onFocusField?: (field: FieldKey) => void;
   onDownloadPng: () => void;
   onDownloadPdf: () => void;
-  exportingType: 'png' | 'pdf' | 'zip' | null;
+  exportingType: 'png' | 'pdf' | 'zip' | 'batch-pdf' | null;
   recentExport: 'png' | 'pdf' | null;
   canExport: boolean;
 }

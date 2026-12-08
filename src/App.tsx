@@ -42,6 +42,7 @@ import {
 } from './utils/canvasRenderer';
 import {
   downloadSampleExcelTemplate,
+  exportBatchPdf,
   exportBatchZip,
   exportSinglePdf,
   exportSinglePng,
@@ -284,7 +285,9 @@ export default function App() {
   const [highlightCanvas, setHighlightCanvas] = useState<boolean>(false);
   const [newCertFocusTick, setNewCertFocusTick] = useState<number>(0);
   const canvasStageRef = React.useRef<HTMLElement | null>(null);
-  const [exportingType, setExportingType] = useState<'png' | 'pdf' | 'zip' | null>(null);
+  const [exportingType, setExportingType] = useState<
+    'png' | 'pdf' | 'zip' | 'batch-pdf' | null
+  >(null);
   const [recentExport, setRecentExport] = useState<'png' | 'pdf' | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [zipProgress, setZipProgress] = useState<{
@@ -723,10 +726,13 @@ export default function App() {
           activeSadatCounter,
           singleRecord.periodFrom || '٢٠٢٥/١٠/٣٠',
           singleRecord.periodTo || '٢٠٢٦/١٠/٢٩',
-          singleRecord.honorificTitle || 'الاستاذ'
+          singleRecord.honorificTitle || 'الاستاذ',
+          activePreset
         );
         setBatchRecords(parsed);
         setSelectedBatchIdx(0);
+        setExportNotice(`تم تحميل ${parsed.length} شهادة من ملف الإكسيل`);
+        setTimeout(() => setExportNotice(null), 3200);
       } catch (err) {
         setBatchError(
           err instanceof Error ? err.message : 'Failed to parse uploaded spreadsheet.'
@@ -814,6 +820,34 @@ export default function App() {
     } catch (err) {
       setBatchError(
         err instanceof Error ? err.message : 'Failed to generate ZIP archive.'
+      );
+    } finally {
+      setExportingType(null);
+      setZipProgress(null);
+    }
+  };
+
+  const handleExportAllPdf = async () => {
+    if (!templateImg || !batchRecords.length || exportingType) return;
+    setExportingType('batch-pdf');
+    setZipProgress({ completed: 0, total: batchRecords.length, label: 'جاري التجهيز...' });
+    try {
+      await exportBatchPdf(
+        templateImg,
+        batchRecords,
+        calibration,
+        activePreset,
+        includeSerial,
+        (completed, total, label) => {
+          setZipProgress({ completed, total, label });
+        },
+        enhancement
+      );
+      setExportNotice(`تم حفظ ملف PDF (${batchRecords.length} شهادة)`);
+      setTimeout(() => setExportNotice(null), 3500);
+    } catch (err) {
+      setBatchError(
+        err instanceof Error ? err.message : 'Failed to generate combined PDF.'
       );
     } finally {
       setExportingType(null);
@@ -987,7 +1021,7 @@ export default function App() {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Single Certificate
+                  <span className="font-arabic">شهادة واحدة</span>
                 </button>
                 <button
                   type="button"
@@ -998,7 +1032,7 @@ export default function App() {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Batch Excel / CSV
+                  <span className="font-arabic">رفع إكسيل (دفعة)</span>
                   {batchRecords.length > 0 ? ` (${batchRecords.length})` : ''}
                 </button>
               </div>
@@ -1044,6 +1078,7 @@ export default function App() {
                 selectedIndex={selectedBatchIdx}
                 includeSerial={includeSerial}
                 isExportingZip={exportingType === 'zip'}
+                isExportingPdf={exportingType === 'batch-pdf'}
                 zipProgress={zipProgress}
                 errorMessage={batchError}
                 onUploadFile={handleUploadBatchFile}
@@ -1065,6 +1100,7 @@ export default function App() {
                 }}
                 onToggleSerial={setIncludeSerial}
                 onExportAllZip={handleExportAllZip}
+                onExportAllPdf={handleExportAllPdf}
               />
             )}
 
